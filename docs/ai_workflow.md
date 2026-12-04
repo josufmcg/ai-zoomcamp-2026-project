@@ -316,3 +316,26 @@ building mark and EFINGES brand color, and linked it from the HTML head. The
 SVG was checked against the inline mark. The production build could not be
 verified in this environment: the installed Node.js is 14.19, below the
 frontend's declared minimum of 20.19.
+
+## 8. Frontend runtime and dependency security updates
+
+**Prompt.** "I switched to version 22. Would it be convenient to update the
+versions to avoid potential vulnerabilities? Can you update the Dockerfile too
+to a later version?"
+
+**Context.** `frontend/.nvmrc`, `frontend/package.json`,
+`frontend/package-lock.json`, `Dockerfile.frontend`, `AGENTS.md`, and
+`docs/architecture.md`.
+
+**Result and review.** Preserved the user's existing Node 22 `.nvmrc` change,
+raised the package engine minimum to Node 22.12, moved the frontend build image
+to `node:22-alpine`, and updated its nginx runtime image from 1.27 to 1.31.
+`npm audit fix` applied compatible dependency security updates; the remaining
+Vitest advisories required a major upgrade, so Vitest was raised from 3.x to
+5.1.2. The final dependency audit reported zero vulnerabilities.
+
+**Verification.** `npm test` passed (22 files, 148 tests), `npm run lint`,
+`npm run build`, `make lint`, and `make test` passed (228 backend tests and 148
+frontend tests). `docker build -f Dockerfile.frontend -t efinges-frontend:local
+.` could not be verified because the Docker Desktop Linux engine returned an
+API error; retry after starting Docker returned the same error.

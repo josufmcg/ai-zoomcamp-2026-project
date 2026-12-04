@@ -5,7 +5,7 @@
   "type": "module",
   "description": "React SPA for EFINGES, a residential property management platform",
   "engines": {
-    "node": ">=20.19"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "dev": "vite",
@@ -39,6 +39,6 @@
     "typescript": "~5.9.0",
     "typescript-eslint": "^8.71.2",
     "vite": "^7.0.0",
-    "vitest": "^3.2.0"
+    "vitest": "^5.1.2"
   }
 }
