@@ -14,6 +14,8 @@ LOKI_PORT ?= 3100
 TEMPO_PORT ?= 3200
 EFINGES_SUBNET ?= 10.215.25.0/24
 COMPOSE ?= docker compose
+# Forward explicit Make or shell overrides without masking Compose's .env file.
+COMPOSE_VITE_API_URL = $(if $(filter-out undefined,$(origin VITE_API_URL)),VITE_API_URL="$(VITE_API_URL)")
 
 # Security scans (backlog task 21). The reports are committed under
 # $(SECURITY_DIR); `make security` regenerates all of them. Bandit runs ad hoc
@@ -39,7 +41,8 @@ SEED_DATABASE_URL ?= postgresql+psycopg://efinges:efinges@127.0.0.1:$(POSTGRES_P
 	backend-install backend-run backend-test backend-test-integration \
 	backend-migrate backend-revision backend-openapi backend-seed backend-seed-reset \
 	backend-lint \
-	frontend-install frontend-run frontend-test frontend-build frontend-lint \
+	frontend-install frontend-run frontend-reload frontend-test \
+	frontend-build frontend-lint \
 	integration integration-db \
 	up down logs url
 
@@ -93,10 +96,16 @@ security:
 
 ## Build and start the full stack (backend, frontend, postgres, observability)
 up:
-	BACKEND_PORT=$(BACKEND_PORT) FRONTEND_PORT=$(FRONTEND_PORT) POSTGRES_PORT=$(POSTGRES_PORT) \
+	BACKEND_PORT=$(BACKEND_PORT) FRONTEND_PORT=$(FRONTEND_PORT) $(COMPOSE_VITE_API_URL) POSTGRES_PORT=$(POSTGRES_PORT) \
 	GRAFANA_PORT=$(GRAFANA_PORT) PROMETHEUS_PORT=$(PROMETHEUS_PORT) LOKI_PORT=$(LOKI_PORT) TEMPO_PORT=$(TEMPO_PORT) \
 	EFINGES_SUBNET=$(EFINGES_SUBNET) $(COMPOSE) up --build -d --wait
 	@$(MAKE) --no-print-directory url
+
+## Rebuild and recreate only the frontend container
+frontend-reload:
+	BACKEND_PORT=$(BACKEND_PORT) FRONTEND_PORT=$(FRONTEND_PORT) $(COMPOSE_VITE_API_URL) POSTGRES_PORT=$(POSTGRES_PORT) \
+	GRAFANA_PORT=$(GRAFANA_PORT) PROMETHEUS_PORT=$(PROMETHEUS_PORT) LOKI_PORT=$(LOKI_PORT) TEMPO_PORT=$(TEMPO_PORT) \
+	EFINGES_SUBNET=$(EFINGES_SUBNET) $(COMPOSE) up --build --force-recreate -d --wait --no-deps frontend
 
 ## Stop and remove the stack containers
 down:

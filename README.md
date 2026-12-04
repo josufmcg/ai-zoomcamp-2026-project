@@ -157,10 +157,12 @@ CORS_ALLOW_ORIGINS=http://SERVER_ADDRESS:3000
 ```
 
 Replace `SERVER_ADDRESS` with the actual hostname or IP; it is a placeholder,
-not a literal value. Rebuild the frontend and restart the stack with `make up`
-after changing these values. Ensure the address resolves from client machines.
-Host firewall rules are not changed by these instructions; allow the frontend
-and backend ports there if access is blocked.
+not a literal value. Use `make frontend-reload VITE_API_URL=http://SERVER_ADDRESS:8000`
+to rebuild and reload just the frontend after changing its API URL. Use `make up`
+to rebuild and restart the full stack after changing `CORS_ALLOW_ORIGINS`.
+Ensure the address resolves from client machines. Host firewall rules are not
+changed by these instructions; allow the frontend and backend ports there if
+access is blocked.
 
 ### Configuration
 
@@ -191,11 +193,11 @@ make up POSTGRES_PORT=5434   # use a different host port for PostgreSQL
 
 The frontend reads the backend URL from `VITE_API_URL` (never
 `NEXT_PUBLIC_API_URL`). Because Vite inlines it at build time, changing it
-requires rebuilding the frontend image:
+requires rebuilding the frontend image. While the stack is running, rebuild
+and recreate only the frontend service with:
 
 ```bash
-make down
-make up VITE_API_URL=http://SERVER_ADDRESS:9000
+make frontend-reload VITE_API_URL=http://SERVER_ADDRESS:9000
 ```
 
 ### How the services fit together

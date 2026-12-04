@@ -339,3 +339,55 @@ Vitest advisories required a major upgrade, so Vitest was raised from 3.x to
 frontend tests). `docker build -f Dockerfile.frontend -t efinges-frontend:local
 .` could not be verified because the Docker Desktop Linux engine returned an
 API error; retry after starting Docker returned the same error.
+
+## 9. Manager property tree filters and collapse controls
+
+**Prompt.** "In Properties Panel, add inputs to filter communities by name and
+units by name, a unit-type filter, and a toggle on each community block to show
+or hide its units."
+
+**Context.** `AGENTS.md`, the frontend feature requirements in
+`docs/backlog.md` (task 16), `frontend/src/pages/manager/PropertyTreeSection.tsx`
+and its tests, and the English and Spanish translation dictionaries.
+
+**Result and review.** Added case-insensitive client-side name filters, a unit
+type selector, and independent accessible collapse controls for community
+details. Unit filters hide non-matching units and communities/buildings without
+matches; combining filters narrows the tree. Added focused tests for each
+filter and for collapsing/reopening a community. During review, adding a
+second community to test filtering exposed ambiguous selectors in the existing
+creation tests; those queries were scoped to their community/building before
+acceptance.
+
+**Follow-up prompt.** "I need the communities details (buildings) hidden by
+default, units hidden inside buildings like in communities, and a toggle button
+instead of 'Show/Hide details' text."
+
+**Follow-up result and review.** Both disclosure levels now start collapsed.
+Each building has its own unit disclosure state, independent of its community.
+Replaced visible Show/Hide labels with chevron icon buttons while retaining
+localized accessible names and `aria-expanded` state. Updated the focused tests
+to verify default collapse and independent expansion.
+
+**Verification.** `make lint` passed; `make test` passed (228 backend tests and
+151 frontend tests); `cd frontend && npm run build` passed, including the
+TypeScript check.
+
+## 10. Frontend reload Makefile shortcut
+
+**Prompt.** "Can you create a shortcut in Makefile to reload the frontend?"
+
+**Context.** `Makefile`, `docker-compose.yml`, the frontend image setup in
+`Dockerfile.frontend`, and the Makefile shortcut instructions in the root and
+frontend READMEs.
+
+**Result and review.** Added `make frontend-reload` to rebuild and force-recreate
+only the Compose frontend service, without restarting its dependencies. The
+target passes through configured ports and explicitly provided `VITE_API_URL`
+values while allowing Compose's `.env` file to supply the URL by default.
+Updated the usage docs to distinguish this from `make up`, which rebuilds the
+full stack.
+
+**Verification.** `make -n frontend-reload` and its explicit-URL variant were
+checked to confirm the commands select only the frontend service. `make lint`
+and `make test` passed.

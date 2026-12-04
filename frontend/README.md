@@ -186,6 +186,7 @@ The repository root `Makefile` wraps the commands above:
 ```bash
 make frontend-install   # npm install
 make frontend-run       # start the dev server on port 3000
+make frontend-reload    # rebuild and recreate the Docker Compose frontend
 make frontend-test      # run the Vitest suite
 make frontend-build     # type-check and build for production
 ```

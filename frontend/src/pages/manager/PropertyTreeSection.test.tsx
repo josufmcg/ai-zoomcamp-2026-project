@@ -1,24 +1,29 @@
 /**
  * Manager property tree tests (backlog task 16).
  *
- * Covers rendering the tree and the two creation flows a manager uses most:
- * adding a building to a community and a unit to a building. Both send the
- * payload the API expects and refresh the tree.
+ * Covers the tree's filters and disclosure controls alongside the two
+ * creation flows a manager uses most.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { jsonResponse, makeSession, renderWithProviders } from "../../test/helpers";
 import { PropertyTreeSection } from "./PropertyTreeSection";
 
-const COMMUNITIES = [{ id: 1, name: "Riverside" }];
+const COMMUNITIES = [
+  { id: 1, name: "Riverside" },
+  { id: 2, name: "Lakeside" },
+];
 const BUILDINGS = [
   { id: 5, community_id: 1, name: "Block A", tags: [{ id: 9, name: "Downtown" }] },
+  { id: 7, community_id: 2, name: "Block B", tags: [] },
 ];
 const UNITS = [
   { id: 10, building_id: 5, identifier: "A-101", unit_type: "apartment", tags: [] },
+  { id: 11, building_id: 5, identifier: "G-01", unit_type: "garage", tags: [] },
+  { id: 12, building_id: 7, identifier: "S-01", unit_type: "storage", tags: [] },
 ];
 const TAGS = [{ id: 9, name: "Downtown" }];
 
@@ -64,7 +69,8 @@ describe("PropertyTreeSection", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders communities with their buildings and units", async () => {
+  it("starts with community buildings and building units collapsed", async () => {
+    const user = userEvent.setup();
     mockApi();
     renderWithProviders(
       <PropertyTreeSection />,
@@ -74,8 +80,130 @@ describe("PropertyTreeSection", () => {
 
     await waitFor(() => expect(screen.getByTestId("community-1")).toBeInTheDocument());
     expect(screen.getByTestId("community-1")).toHaveTextContent("Riverside");
+    const communityToggle = screen.getByRole("button", {
+      name: "Show details for Riverside",
+    });
+    expect(communityToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("building-5")).not.toBeVisible();
+
+    await user.click(communityToggle);
     expect(screen.getByTestId("building-5")).toHaveTextContent("Block A");
+    const unitsToggle = screen.getByRole("button", {
+      name: "Show units for Block A",
+    });
+    expect(unitsToggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("unit-10")).not.toBeVisible();
+
+    await user.click(unitsToggle);
     expect(screen.getByTestId("unit-10")).toHaveTextContent("A-101");
+  });
+
+  it("filters communities by a case-insensitive name", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <PropertyTreeSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() => expect(screen.getByTestId("community-1")).toBeInTheDocument());
+    await user.type(
+      screen.getByRole("searchbox", { name: "Filter communities by name" }),
+      "lake",
+    );
+
+    expect(screen.queryByTestId("community-1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("community-2")).toHaveTextContent("Lakeside");
+  });
+
+  it("filters units by identifier and unit type", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <PropertyTreeSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("community-1")).toBeInTheDocument(),
+    );
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show details for Riverside",
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Show units for Block A" }),
+    );
+    await waitFor(() => expect(screen.getByTestId("unit-10")).toBeInTheDocument());
+    await user.type(
+      screen.getByRole("searchbox", { name: "Filter units by name" }),
+      "g-01",
+    );
+
+    expect(screen.getByTestId("unit-11")).toBeInTheDocument();
+    expect(screen.queryByTestId("unit-10")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("community-2")).not.toBeInTheDocument();
+
+    await user.clear(
+      screen.getByRole("searchbox", { name: "Filter units by name" }),
+    );
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Filter units by type" }),
+      "storage",
+    );
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show details for Lakeside",
+      }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Show units for Block B" }),
+    );
+    expect(screen.getByTestId("unit-12")).toBeInTheDocument();
+    expect(screen.queryByTestId("unit-10")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("unit-11")).not.toBeInTheDocument();
+  });
+
+  it("collapses community details and building units independently", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <PropertyTreeSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Show details for Riverside",
+      }),
+    );
+    const unitsToggle = screen.getByRole("button", {
+      name: "Show units for Block A",
+    });
+    await user.click(unitsToggle);
+    expect(screen.getByTestId("unit-10")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: "Hide units for Block A" }),
+    );
+    expect(screen.getByTestId("unit-10")).not.toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Hide details for Riverside",
+      }),
+    );
+    expect(screen.getByTestId("building-5")).not.toBeVisible();
+    expect(
+      screen.getByRole("button", {
+        name: "Show details for Riverside",
+      }),
+    ).toHaveAttribute("aria-expanded", "false");
   });
 
   it("creates a building in the chosen community", async () => {
@@ -88,8 +216,17 @@ describe("PropertyTreeSection", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("community-1")).toBeInTheDocument());
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show details for Riverside",
+      }),
+    );
 
-    await user.click(screen.getByRole("button", { name: "Add building" }));
+    await user.click(
+      within(screen.getByTestId("community-1")).getByRole("button", {
+        name: "Add building",
+      }),
+    );
     await user.type(screen.getByLabelText("Building name"), "Block B");
     await user.click(screen.getByRole("button", { name: "Create building" }));
 
@@ -110,9 +247,22 @@ describe("PropertyTreeSection", () => {
       "/manager",
     );
 
+    await waitFor(() => expect(screen.getByTestId("community-1")).toBeInTheDocument());
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show details for Riverside",
+      }),
+    );
     await waitFor(() => expect(screen.getByTestId("building-5")).toBeInTheDocument());
+    await user.click(
+      screen.getByRole("button", { name: "Show units for Block A" }),
+    );
 
-    await user.click(screen.getByRole("button", { name: "Add property" }));
+    await user.click(
+      within(screen.getByTestId("building-5")).getByRole("button", {
+        name: "Add property",
+      }),
+    );
     await user.type(screen.getByLabelText("Property identifier"), "G-01");
     await user.selectOptions(screen.getByLabelText("Property type"), "garage");
     await user.click(screen.getByRole("button", { name: "Create property" }));

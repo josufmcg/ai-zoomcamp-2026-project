@@ -5,6 +5,7 @@
 #
 # Usage:
 #   make up      # build and start everything, then print the URLs
+#   make frontend-reload # rebuild and recreate only the frontend
 #   make down    # stop and remove the containers
 #   make logs    # follow the backend and frontend logs
 #   make url     # print the local URLs
