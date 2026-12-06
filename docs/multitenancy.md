@@ -67,14 +67,18 @@ Resolution happens once per request, in a FastAPI dependency, and produces a
    `acme.efinges.es` resolves to slug `acme`. The bare base domain
    (`efinges.es`) and any host that is not a subdomain of it resolve to no
    tenant.
-2. **Header** (fallback). When the host carries no slug, the `X-Tenant` header
+2. **Custom domain**. A host mapped to a tenant through its `custom_domain`
+   column (e.g. `comunidades-acme.es`) resolves to that tenant. Only the
+   control database can map custom domains.
+3. **Header** (fallback). When the host carries no slug, the `X-Tenant` header
    is consulted. This is intended for local development and tests.
-3. **Default** (optional). When neither yields a tenant, `default_tenant_slug`
+4. **Default** (optional). When neither yields a tenant, `default_tenant_slug`
    is used if configured; otherwise the request is rejected with `404`.
 
-The resolved tenant is **cross-checked against the authenticated user**: a token
-issued for tenant A must not be usable on tenant B's host. The user record
-carries its tenant, and a mismatch is rejected with `403`.
+A tenant that exists but is **disabled** is rejected with `403`. The resolved
+tenant is **cross-checked against the authenticated user**: the JWT carries a
+`tenant` claim, and a token issued for tenant A is rejected with `403` when
+used on tenant B's host.
 
 ```mermaid
 flowchart TD
@@ -82,12 +86,15 @@ flowchart TD
     B -- no --> Z[Use DATABASE_URL engine]
     B -- yes --> C[Parse host subdomain]
     C -- slug found --> E[Look up tenant in registry]
-    C -- no slug --> D[X-Tenant header]
+    C -- no slug --> C2[Look up custom domain]
+    C2 -- found --> E
+    C2 -- none --> D[X-Tenant header]
     D -- slug found --> E
     D -- none --> F{default_tenant_slug set?}
     F -- yes --> E
     F -- no --> G[404 unknown tenant]
-    E -- not found / disabled --> G
+    E -- not found --> G
+    E -- disabled --> G2[403 tenant disabled]
     E -- found --> H[Cross-check against token tenant]
     H -- mismatch --> I[403 forbidden]
     H -- ok --> J[Use tenant engine from cache]

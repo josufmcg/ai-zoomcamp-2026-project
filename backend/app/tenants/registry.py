@@ -21,6 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
+from app.database import Database
 from app.tenants.models import Tenant, TenantStatus
 
 
@@ -66,6 +67,11 @@ class TenantRegistry:
         ``TENANTS`` list is used.
         """
         return cls(static_tenants=settings.static_tenants, session_factory=session_factory)
+
+    @classmethod
+    def from_control_database(cls, database: Database) -> TenantRegistry:
+        """Build a registry backed by a control-plane :class:`Database`."""
+        return cls(session_factory=database.session)
 
     @property
     def uses_control_database(self) -> bool:

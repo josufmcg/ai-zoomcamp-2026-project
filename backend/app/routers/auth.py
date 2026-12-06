@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.dependencies import CurrentUser, get_db
+from app.dependencies import CurrentTenant, CurrentUser, get_db
 from app.models import User
 from app.schemas import Token, UserRead
 from app.security import create_access_token, verify_password
@@ -29,6 +29,7 @@ def login(
     request: Request,
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     session: Annotated[Session, Depends(get_db)],
+    tenant: CurrentTenant,
 ) -> Token:
     """Authenticate a user and return a signed access token."""
     settings: Settings = request.app.state.settings
@@ -55,6 +56,9 @@ def login(
         secret_key=settings.secret_key,
         algorithm=settings.jwt_algorithm,
         expires_minutes=settings.access_token_expire_minutes,
+        # Stamp the resolved tenant so the token cannot be replayed on another
+        # tenant's host (see docs/multitenancy.md). ``None`` in single mode.
+        tenant=tenant.slug if tenant is not None else None,
     )
     return Token(access_token=token)
 

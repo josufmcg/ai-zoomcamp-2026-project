@@ -23,6 +23,7 @@ from app.routers import (
     users,
 )
 from app.telemetry import RequestMetricsMiddleware, Telemetry
+from app.tenants import TenantRegistry
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -30,6 +31,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     telemetry = Telemetry(settings)
     database = Database(settings.database_url)
+
+    # The tenant registry resolves a request's tenant to its database. When a
+    # control database is configured it is the source of truth; otherwise the
+    # static TENANTS list is used (see docs/multitenancy.md).
+    control_database = (
+        Database(settings.control_database_url) if settings.control_database_url else None
+    )
+    tenant_registry = (
+        TenantRegistry.from_control_database(control_database)
+        if control_database is not None
+        else TenantRegistry.from_settings(settings)
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -39,11 +52,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         telemetry.shutdown()
         database.dispose()
+        if control_database is not None:
+            control_database.dispose()
 
     app = FastAPI(title="EFINGES API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.telemetry = telemetry
     app.state.db = database
+    app.state.control_db = control_database
+    app.state.tenant_registry = tenant_registry
 
     # Count every request by matched route and response status code.
     app.add_middleware(RequestMetricsMiddleware, telemetry=telemetry)

@@ -46,15 +46,23 @@ def create_access_token(
     secret_key: str,
     algorithm: str = "HS256",
     expires_minutes: int = 60,
+    tenant: str | None = None,
 ) -> str:
-    """Return a signed JWT identifying ``user_id`` and their ``role``."""
+    """Return a signed JWT identifying ``user_id`` and their ``role``.
+
+    ``tenant`` is the slug of the tenant the token was issued for. It is only
+    set in multi-tenant mode (see ``docs/multitenancy.md``); when it is ``None``
+    the claim is omitted so single-tenant tokens are unchanged.
+    """
     now = datetime.now(UTC)
-    payload = {
+    payload: dict[str, object] = {
         "sub": str(user_id),
         "role": role,
         "iat": now,
         "exp": now + timedelta(minutes=expires_minutes),
     }
+    if tenant is not None:
+        payload["tenant"] = tenant
     return jwt.encode(payload, secret_key, algorithm=algorithm)
 
 

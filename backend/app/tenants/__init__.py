@@ -22,14 +22,26 @@ from app.tenants.models import (
     is_valid_slug,
 )
 from app.tenants.registry import TenantRecord, TenantRegistry
+from app.tenants.resolution import (
+    ResolutionSource,
+    TenantContext,
+    extract_slug_from_host,
+    host_without_port,
+    resolve_tenant,
+)
 
 __all__ = [
     "SLUG_PATTERN",
     "ControlBase",
+    "ResolutionSource",
     "Tenant",
+    "TenantContext",
     "TenantRecord",
     "TenantRegistry",
     "TenantStatus",
     "database_name_for_slug",
+    "extract_slug_from_host",
+    "host_without_port",
     "is_valid_slug",
+    "resolve_tenant",
 ]
