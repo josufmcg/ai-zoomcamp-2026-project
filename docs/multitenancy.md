@@ -178,7 +178,25 @@ Because the attributes are attached to spans and metrics (not only to the
 resource), Grafana can filter and group by `tenant.slug` across traces, metrics,
 and logs without a per-tenant stack.
 
-## 8. Upgrade path to dedicated instances
+## 8. Frontend runtime configuration
+
+The SPA is built **once** and served for every tenant, so the backend URL
+cannot be baked in at build time alone. At startup the app fetches
+`/config.json` from the web root and uses its `apiBaseUrl` when present:
+
+- `apiBaseUrl` set to a URL → the SPA calls that backend.
+- `apiBaseUrl` set to `""` → **same-origin**: the SPA calls the API on its own
+  host (the production multi-tenant default, where the reverse proxy routes
+  `/api` to the backend).
+- `apiBaseUrl` absent or the file missing → the build-time `VITE_API_URL` is
+  used, so local development is unchanged.
+
+The loader (`frontend/src/services/runtimeConfig.ts`) never throws: a missing
+file, a non-2xx response, or a network error all fall back to the build-time
+URL. `apiClient.ts` resolves the base URL per request via `resolveApiBaseUrl()`,
+so a single image serves every tenant without a rebuild.
+
+## 9. Upgrade path to dedicated instances
 
 Because tenant resolution and database routing are isolated behind the
 `TenantContext` + `TenantEngineCache` seam, a high-value tenant can later be
@@ -188,7 +206,7 @@ changing only its registry entry — no domain logic changes. The registry's
 configuration change, and "dedicated instance" is a deployment change that
 reuses the same code.
 
-## 9. Configuration reference
+## 10. Configuration reference
 
 | Setting | Default | Purpose |
 | --- | --- | --- |
@@ -201,7 +219,14 @@ reuses the same code.
 | `TENANT_POOL_SIZE` | `5` | Per-tenant engine pool size. |
 | `TENANT_MAX_OVERFLOW` | `5` | Per-tenant engine max overflow connections. |
 
-## 10. Backward compatibility
+Frontend runtime configuration (`/config.json`, served from the web root):
+
+| Field | Default | Purpose |
+| --- | --- | --- |
+| `apiBaseUrl` | `VITE_API_URL` | Backend base URL; `""` means same-origin. |
+| `tenant` | _(unset)_ | Tenant slug for display only (server resolves the tenant). |
+
+## 11. Backward compatibility
 
 Multi-tenancy is **opt-in**. With `TENANT_MODE=single` (the default):
 
@@ -209,6 +234,8 @@ Multi-tenancy is **opt-in**. With `TENANT_MODE=single` (the default):
 - `get_db` uses the single process-wide engine from `DATABASE_URL`, exactly as
   before.
 - Telemetry carries no tenant attributes.
+- The frontend falls back to the build-time `VITE_API_URL` when `/config.json`
+  is absent.
 
 This keeps the existing development stack, unit tests, integration tests, and
 CI green while the multi-tenant path is built out incrementally.

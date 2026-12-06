@@ -4,14 +4,45 @@
  * Every network call in the frontend must go through this module. It wraps
  * `fetch`, attaches a JSON content type, adds an optional Bearer token read
  * from local storage, and normalizes every failure into a thrown `Error`.
+ *
+ * The backend base URL is resolved at runtime (see `runtimeConfig.ts`): the
+ * deployment's `/config.json` wins, then the build-time `VITE_API_URL`, then a
+ * localhost default. This lets one build serve every tenant.
  */
+
+import { getRuntimeConfig } from "./runtimeConfig";
 
 /** Local storage key holding the JWT returned by `POST /auth/token`. */
 export const TOKEN_STORAGE_KEY = "efinges.token";
 
-/** Base URL of the backend API, injected at build time via `VITE_API_URL`. */
-export const API_BASE_URL: string =
+/** Build-time backend URL, injected via `VITE_API_URL` (fallback only). */
+export const BUILD_TIME_API_URL: string =
   import.meta.env.VITE_API_URL?.replace(/\/+$/, "") ?? "http://localhost:8000";
+
+/**
+ * Resolve the backend base URL for the current deployment.
+ *
+ * Priority: the runtime `/config.json` `apiBaseUrl` (when present, including an
+ * empty string meaning same-origin), then the build-time `VITE_API_URL`, then
+ * the localhost default. Trailing slashes are stripped so paths concatenate
+ * cleanly.
+ */
+export function resolveApiBaseUrl(): string {
+  const runtime = getRuntimeConfig();
+  if (runtime && runtime.apiBaseUrl !== undefined) {
+    return runtime.apiBaseUrl.replace(/\/+$/, "");
+  }
+  return BUILD_TIME_API_URL;
+}
+
+/**
+ * Backend base URL using the build-time value.
+ *
+ * Kept for backward compatibility and for tests that assert on the default
+ * origin; request code should call {@link resolveApiBaseUrl} so the runtime
+ * configuration is honored.
+ */
+export const API_BASE_URL: string = BUILD_TIME_API_URL;
 
 /** HTTP methods supported by the client. */
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
@@ -163,7 +194,7 @@ export async function apiFetch<T = unknown>(
     throw new Error("Pass either `body` or `form` to apiFetch, never both.");
   }
 
-  const url = `${API_BASE_URL}${path}${buildQueryString(query)}`;
+  const url = `${resolveApiBaseUrl()}${path}${buildQueryString(query)}`;
 
   const requestHeaders: Record<string, string> = {
     Accept: "application/json",
