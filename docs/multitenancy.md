@@ -120,13 +120,19 @@ production path.
 ## 5. Per-tenant engine and pooling
 
 Each tenant gets its own SQLAlchemy `Engine`, created lazily on first use and
-cached on `app.state` in a `TenantEngineCache`. The cache:
+cached on `app.state.tenant_engines` in a `TenantEngineCache`. The cache:
 
-- Creates an engine per slug with a **bounded pool** (`pool_size`,
-  `max_overflow`) so a single tenant cannot exhaust PostgreSQL connections.
+- Creates an engine per slug with a **bounded pool** (`TENANT_POOL_SIZE`,
+  `TENANT_MAX_OVERFLOW`) so a single tenant cannot exhaust PostgreSQL
+  connections.
 - Is structured so an **LRU eviction** policy can be added later to cap memory
-  on a small VPS (evict idle tenants, dispose their pools).
+  on a small VPS (evict idle tenants, dispose their pools). The cache already
+  exposes `dispose(slug)` for that purpose.
 - Disposes every engine on application shutdown.
+
+`get_db` selects the session's engine from the resolved tenant: in multi-tenant
+mode it uses the tenant's cached engine, and in single-tenant mode it uses the
+process-wide engine from `DATABASE_URL` exactly as before.
 
 In production, PgBouncer sits in front of PostgreSQL in **transaction pooling**
 mode, so the per-tenant pools stay small and the total connection count stays
@@ -178,6 +184,8 @@ reuses the same code.
 | `CONTROL_DATABASE_URL` | _(unset)_ | Control-plane database; unset uses `TENANTS`. |
 | `TENANTS` | _(empty)_ | Static `slug=database_url` list (dev fallback). |
 | `DEFAULT_TENANT_SLUG` | _(unset)_ | Fallback tenant when none resolves. |
+| `TENANT_POOL_SIZE` | `5` | Per-tenant engine pool size. |
+| `TENANT_MAX_OVERFLOW` | `5` | Per-tenant engine max overflow connections. |
 
 ## 10. Backward compatibility
 

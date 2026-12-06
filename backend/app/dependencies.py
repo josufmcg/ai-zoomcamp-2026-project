@@ -13,7 +13,7 @@ access.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
@@ -24,7 +24,12 @@ from app.config import Settings
 from app.database import Database
 from app.models import User, UserRole
 from app.security import JWT_ERRORS, decode_access_token
-from app.tenants import TenantContext, TenantRegistry, resolve_tenant
+from app.tenants import (
+    TenantContext,
+    TenantEngineCache,
+    TenantRegistry,
+    resolve_tenant,
+)
 
 # ``tokenUrl`` points at the login endpoint so the Swagger UI can obtain a
 # token. ``auto_error=True`` makes a missing header return 401 automatically.
@@ -59,10 +64,20 @@ def get_tenant_context(request: Request) -> TenantContext | None:
 CurrentTenant = Annotated[TenantContext | None, Depends(get_tenant_context)]
 
 
-def get_db(request: Request) -> Session:
-    """Yield a request-scoped database session, closing it afterwards."""
-    database: Database = request.app.state.db
-    session = database.session()
+def get_db(request: Request, tenant: CurrentTenant) -> Iterator[Session]:
+    """Yield a request-scoped database session, closing it afterwards.
+
+    In multi-tenant mode the session is bound to the resolved tenant's engine
+    (created lazily and cached per slug); in single-tenant mode it uses the
+    process-wide engine from ``DATABASE_URL``, exactly as before.
+    """
+    if tenant is not None:
+        cache: TenantEngineCache = request.app.state.tenant_engines
+        engine = cache.get(tenant.slug, tenant.database_url)
+        session = Session(bind=engine, autoflush=False, expire_on_commit=False)
+    else:
+        database: Database = request.app.state.db
+        session = database.session()
     try:
         yield session
     finally:

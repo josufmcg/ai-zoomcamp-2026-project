@@ -14,6 +14,7 @@ live in later modules and build on the registry defined here.
 from __future__ import annotations
 
 from app.tenants.base import ControlBase
+from app.tenants.engine_cache import TenantEngineCache
 from app.tenants.models import (
     SLUG_PATTERN,
     Tenant,
@@ -36,6 +37,7 @@ __all__ = [
     "ResolutionSource",
     "Tenant",
     "TenantContext",
+    "TenantEngineCache",
     "TenantRecord",
     "TenantRegistry",
     "TenantStatus",

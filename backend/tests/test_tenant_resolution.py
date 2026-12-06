@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
 from app.config import Settings
+from app.database import Base
 from app.main import create_app
 from app.models import User, UserRole
 from app.security import create_access_token
@@ -231,7 +232,7 @@ def test_custom_domain_resolution() -> None:
 
 @pytest.fixture
 def multi_app() -> Iterator[FastAPI]:
-    """A multi-tenant app with two static tenants and an in-memory database."""
+    """A multi-tenant app with two static tenants, each with its own database."""
     settings = Settings(
         _env_file=None,
         tenant_mode="multi",
@@ -240,18 +241,24 @@ def multi_app() -> Iterator[FastAPI]:
         secret_key=SECRET,
     )
     app = create_app(settings)
-    app.state.db.create_all()
+    # Create the schema in each tenant database (get_db reads from these, not
+    # from app.state.db, in multi-tenant mode).
+    for slug, url in settings.static_tenants.items():
+        Base.metadata.create_all(app.state.tenant_engines.get(slug, url))
     try:
         yield app
     finally:
-        app.state.db.drop_all()
+        app.state.tenant_engines.dispose_all()
         app.state.db.dispose()
 
 
-def _seed_user(app: FastAPI, email: str) -> User:
+def _seed_user(app: FastAPI, email: str, *, tenant: str = "acme") -> User:
+    """Insert a user into ``tenant``'s database and return it."""
     from app.security import hash_password
 
-    with app.state.db.session() as session:
+    url = app.state.settings.static_tenants[tenant]
+    engine = app.state.tenant_engines.get(tenant, url)
+    with Session(bind=engine) as session:
         user = User(
             email=email,
             hashed_password=hash_password("correct horse battery staple"),

@@ -97,6 +97,13 @@ class Settings(BaseSettings):
     # to reject such requests with 404; set it to fall back to a default tenant.
     default_tenant_slug: str | None = None
 
+    # Bounded connection pool applied to each per-tenant engine so a single
+    # tenant cannot exhaust PostgreSQL connections. In production PgBouncer
+    # sits in front of PostgreSQL, so these stay small. Ignored for in-memory
+    # SQLite (which uses a single shared connection).
+    tenant_pool_size: int = 5
+    tenant_max_overflow: int = 5
+
     @property
     def is_multi_tenant(self) -> bool:
         """True when the application resolves a tenant per request."""

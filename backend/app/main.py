@@ -23,7 +23,7 @@ from app.routers import (
     users,
 )
 from app.telemetry import RequestMetricsMiddleware, Telemetry
-from app.tenants import TenantRegistry
+from app.tenants import TenantEngineCache, TenantRegistry
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -43,6 +43,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if control_database is not None
         else TenantRegistry.from_settings(settings)
     )
+    # One lazily-created, bounded engine per tenant, disposed on shutdown.
+    tenant_engines = TenantEngineCache(
+        pool_size=settings.tenant_pool_size,
+        max_overflow=settings.tenant_max_overflow,
+    )
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -52,6 +57,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         yield
         telemetry.shutdown()
         database.dispose()
+        tenant_engines.dispose_all()
         if control_database is not None:
             control_database.dispose()
 
@@ -61,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.db = database
     app.state.control_db = control_database
     app.state.tenant_registry = tenant_registry
+    app.state.tenant_engines = tenant_engines
 
     # Count every request by matched route and response status code.
     app.add_middleware(RequestMetricsMiddleware, telemetry=telemetry)
