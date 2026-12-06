@@ -9,6 +9,7 @@ in production.
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -60,6 +61,65 @@ class Settings(BaseSettings):
 
     # Service name reported to the observability pipeline.
     otel_service_name: str = "efinges-backend"
+
+    # --- Multi-tenancy (see docs/multitenancy.md) ---------------------------
+    #
+    # ``single`` keeps the original behavior: one process-wide database from
+    # ``DATABASE_URL`` and no tenant resolution. ``multi`` resolves a tenant per
+    # request and routes database access to that tenant's database. The default
+    # is ``single`` so existing deployments, tests, and CI are unaffected until
+    # multi-tenancy is switched on explicitly.
+    tenant_mode: Literal["single", "multi"] = "single"
+
+    # Base domain used to derive the tenant slug from the request host, for
+    # example ``efinges.es`` turns ``acme.efinges.es`` into the slug ``acme``.
+    # A host that is not a subdomain of this value (or is the bare base domain)
+    # resolves to no tenant.
+    tenant_base_domain: str = "efinges.es"
+
+    # Header consulted as a fallback when the host carries no tenant slug. It is
+    # intended for local development and tests (``X-Tenant: acme``); production
+    # traffic is expected to resolve the tenant from the subdomain.
+    tenant_header_name: str = "X-Tenant"
+
+    # Connection string for the control-plane database that stores the tenant
+    # registry (slug -> database). When unset, the registry falls back to the
+    # static ``TENANTS`` configuration below, which is enough for local
+    # development.
+    control_database_url: str | None = None
+
+    # Static tenant registry used when ``control_database_url`` is unset. A
+    # comma-separated list of ``slug=database_url`` pairs, for example:
+    # ``TENANTS=acme=postgresql+psycopg://efinges:efinges@postgres:5432/efinges_tenant_acme``.
+    tenants: str = ""
+
+    # Slug used when a request resolves no tenant in ``multi`` mode. Leave unset
+    # to reject such requests with 404; set it to fall back to a default tenant.
+    default_tenant_slug: str | None = None
+
+    @property
+    def is_multi_tenant(self) -> bool:
+        """True when the application resolves a tenant per request."""
+        return self.tenant_mode == "multi"
+
+    @property
+    def static_tenants(self) -> dict[str, str]:
+        """Parse ``TENANTS`` into a ``{slug: database_url}`` mapping.
+
+        Empty entries and entries without a ``=`` are ignored so a trailing
+        comma or a stray blank line never breaks startup.
+        """
+        registry: dict[str, str] = {}
+        for entry in self.tenants.split(","):
+            entry = entry.strip()
+            if not entry or "=" not in entry:
+                continue
+            slug, _, database_url = entry.partition("=")
+            slug = slug.strip()
+            database_url = database_url.strip()
+            if slug and database_url:
+                registry[slug] = database_url
+        return registry
 
 
 @lru_cache

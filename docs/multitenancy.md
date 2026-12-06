@@ -1,0 +1,185 @@
+# EFINGES - Multi-Tenancy Design
+
+This document describes how EFINGES is prepared to run as a **shared
+multi-tenant application** with **one independent PostgreSQL database per
+tenant**, while staying fully backward compatible with the current
+single-tenant development stack. It is the reference for the code changes that
+implement tenant resolution, per-tenant database routing, migration fan-out,
+and tenant-aware observability.
+
+> Status: design + incremental implementation. The infrastructure pieces
+> (reverse proxy, PgBouncer, backups, TLS) are intentionally out of scope for
+> now; this document covers the application-level groundwork that makes them
+> possible later without rewriting domain logic.
+
+## 1. Goals and non-goals
+
+**Goals**
+
+- One shared `backend` + `frontend` application tier serving many tenants.
+- **One PostgreSQL database per tenant** on a shared PostgreSQL 17 instance.
+- Resolve the tenant per request from the host (subdomain), with a header
+  fallback for local development and tests.
+- Route database access to the resolved tenant's database safely, with a
+  bounded connection pool per tenant.
+- Propagate `tenant.id` / `tenant.slug` into OpenTelemetry traces, metrics, and
+  logs so Grafana can filter per tenant.
+- Keep a clean upgrade path to a **dedicated** backend/database for a
+  high-value or compliance-sensitive tenant.
+- Stay **backward compatible**: with multi-tenancy off, the app behaves exactly
+  as it does today.
+
+**Non-goals (for now)**
+
+- Reverse proxy, TLS, PgBouncer, automated backups, and resource limits. These
+  are infrastructure concerns tracked separately; the application is designed so
+  they can be added without code changes.
+- Row-level security inside a single shared schema. Tenants are isolated by
+  **separate databases**, not by a `tenant_id` column.
+
+## 2. Tenant model
+
+A **tenant** is a property management firm (*gestoría*). Each tenant owns its
+own database and its own set of users, communities, bills, incidences, and
+initiatives. Nothing is shared between tenants except the application code and
+the observability stack.
+
+| Field | Description |
+| --- | --- |
+| `slug` | Stable identifier, lowercase `[a-z0-9-]`, e.g. `acme-gestoria`. Used in the subdomain and the database name. |
+| `name` | Human-readable display name. |
+| `database_url` | SQLAlchemy connection string for the tenant's database. |
+| `status` | `active` or `disabled`. A disabled tenant is rejected at resolution time. |
+| `custom_domain` | Optional fully-qualified host mapped to this tenant (e.g. `comunidades-acme.es`). |
+
+**Naming conventions**
+
+- Slug: `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`.
+- Database name: `efinges_tenant_<slug>` with `-` replaced by `_`.
+- Control-plane database: `efinges_control`.
+
+## 3. Tenant resolution
+
+Resolution happens once per request, in a FastAPI dependency, and produces a
+`TenantContext` (or `None` in single-tenant mode). The order is:
+
+1. **Subdomain** (primary). Given `tenant_base_domain = efinges.es`, the host
+   `acme.efinges.es` resolves to slug `acme`. The bare base domain
+   (`efinges.es`) and any host that is not a subdomain of it resolve to no
+   tenant.
+2. **Header** (fallback). When the host carries no slug, the `X-Tenant` header
+   is consulted. This is intended for local development and tests.
+3. **Default** (optional). When neither yields a tenant, `default_tenant_slug`
+   is used if configured; otherwise the request is rejected with `404`.
+
+The resolved tenant is **cross-checked against the authenticated user**: a token
+issued for tenant A must not be usable on tenant B's host. The user record
+carries its tenant, and a mismatch is rejected with `403`.
+
+```mermaid
+flowchart TD
+    A[Incoming request] --> B{multi-tenant mode?}
+    B -- no --> Z[Use DATABASE_URL engine]
+    B -- yes --> C[Parse host subdomain]
+    C -- slug found --> E[Look up tenant in registry]
+    C -- no slug --> D[X-Tenant header]
+    D -- slug found --> E
+    D -- none --> F{default_tenant_slug set?}
+    F -- yes --> E
+    F -- no --> G[404 unknown tenant]
+    E -- not found / disabled --> G
+    E -- found --> H[Cross-check against token tenant]
+    H -- mismatch --> I[403 forbidden]
+    H -- ok --> J[Use tenant engine from cache]
+```
+
+## 4. Tenant registry
+
+The registry maps a slug to a tenant record. Two sources, in priority order:
+
+1. **Control-plane database** (`control_database_url`): a small
+   `efinges_control` database with a `tenants` table. This is the production
+   source of truth and lets tenants be added without redeploying. It has its
+   **own Alembic environment** (`backend/alembic_control/`) so tenant-schema
+   migrations and control-plane migrations never interfere.
+2. **Static configuration** (`TENANTS`): a comma-separated list of
+   `slug=database_url` pairs. This is the **development fallback** and requires
+   no extra database.
+
+When `control_database_url` is unset, the static list is used. This keeps local
+development and tests simple while the control-plane database remains the
+production path.
+
+## 5. Per-tenant engine and pooling
+
+Each tenant gets its own SQLAlchemy `Engine`, created lazily on first use and
+cached on `app.state` in a `TenantEngineCache`. The cache:
+
+- Creates an engine per slug with a **bounded pool** (`pool_size`,
+  `max_overflow`) so a single tenant cannot exhaust PostgreSQL connections.
+- Is structured so an **LRU eviction** policy can be added later to cap memory
+  on a small VPS (evict idle tenants, dispose their pools).
+- Disposes every engine on application shutdown.
+
+In production, PgBouncer sits in front of PostgreSQL in **transaction pooling**
+mode, so the per-tenant pools stay small and the total connection count stays
+bounded regardless of how many tenants exist.
+
+## 6. Migrations across tenants
+
+Tenant databases share one schema, so they are migrated by a **fan-out** script
+(`backend/scripts/migrate_tenants.py`) that:
+
+1. Reads every tenant from the registry.
+2. Runs `alembic upgrade head` against each tenant's database.
+
+The existing single-database `alembic` command is unchanged for development.
+The control-plane database is migrated separately with its own Alembic
+environment.
+
+## 7. Observability
+
+The centralized observability stack (one `otel-collector`, `prometheus`,
+`loki`, `tempo`, `grafana`) is **not** replicated per tenant. Instead, the
+backend enriches telemetry with tenant attributes:
+
+- **Traces:** `tenant.id` and `tenant.slug` set on the request span.
+- **Metrics:** the same attributes added to the request counter.
+- **Logs:** the same attributes attached to log records.
+
+A context variable carries the resolved tenant through the request so any
+instrument created during handling can read it. In single-tenant mode the
+attributes are simply absent.
+
+## 8. Upgrade path to dedicated instances
+
+Because tenant resolution and database routing are isolated behind the
+`TenantContext` + `TenantEngineCache` seam, a high-value tenant can later be
+pointed at a **dedicated backend instance** or a **dedicated database** by
+changing only its registry entry — no domain logic changes. The registry's
+`database_url` is already per-tenant, so "dedicated database" is a
+configuration change, and "dedicated instance" is a deployment change that
+reuses the same code.
+
+## 9. Configuration reference
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `TENANT_MODE` | `single` | `single` or `multi`. |
+| `TENANT_BASE_DOMAIN` | `efinges.es` | Base domain for subdomain resolution. |
+| `TENANT_HEADER_NAME` | `X-Tenant` | Header fallback for local dev/tests. |
+| `CONTROL_DATABASE_URL` | _(unset)_ | Control-plane database; unset uses `TENANTS`. |
+| `TENANTS` | _(empty)_ | Static `slug=database_url` list (dev fallback). |
+| `DEFAULT_TENANT_SLUG` | _(unset)_ | Fallback tenant when none resolves. |
+
+## 10. Backward compatibility
+
+Multi-tenancy is **opt-in**. With `TENANT_MODE=single` (the default):
+
+- No tenant is resolved and no registry is consulted.
+- `get_db` uses the single process-wide engine from `DATABASE_URL`, exactly as
+  before.
+- Telemetry carries no tenant attributes.
+
+This keeps the existing development stack, unit tests, integration tests, and
+CI green while the multi-tenant path is built out incrementally.
