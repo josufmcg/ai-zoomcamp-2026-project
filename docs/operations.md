@@ -153,6 +153,41 @@ wiped (never dropped) between tests.
 13 tests) passes against both in-memory SQLite and the live PostgreSQL
 `efinges_test` database.
 
+## 5. Tenant migration fan-out silently migrated the wrong database
+
+**Symptom.** Running the tenant migration fan-out
+(`uv run python -m scripts.migrate_tenants`) reported `migrated: acme` and
+`migrated: beta`, but the tenant databases were left **empty** — no tables were
+created.
+
+**Evidence.** The script injects each tenant's URL into the Alembic config
+(`config.set_main_option("sqlalchemy.url", database_url)`) before calling
+`command.upgrade(config, "head")`. Inspecting `alembic/env.py` showed it
+unconditionally overwrote that value:
+
+```python
+# WRONG: clobbers the URL the fan-out just set, so every tenant migrated the
+# same DATABASE_URL instead of its own database.
+config.set_main_option("sqlalchemy.url", get_settings().database_url)
+```
+
+**Root cause.** `alembic/env.py` always read the URL from the application
+settings, so the per-tenant URL the fan-out set was discarded and every
+"migration" targeted the default database. The fan-out reported success because
+Alembic ran without error — against the wrong database.
+
+**Fix.** Only fall back to the settings URL when no URL was set programmatically:
+
+```python
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", get_settings().database_url)
+```
+
+**Verification.** Re-running the fan-out against two throwaway SQLite tenant
+databases created the full 16-table schema in **each** database (checked via
+`sqlite_master`), and the normal `alembic upgrade head` still reads
+`DATABASE_URL` as before.
+
 ## General debugging checklist
 
 1. `docker compose ps` — is every service `Up`, and which ones are `healthy`?

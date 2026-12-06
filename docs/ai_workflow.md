@@ -391,3 +391,48 @@ full stack.
 **Verification.** `make -n frontend-reload` and its explicit-URL variant were
 checked to confirm the commands select only the frontend service. `make lint`
 and `make test` passed.
+
+## 11. Multi-tenant groundwork (per-tenant databases)
+
+**Prompt.** "I am now focused on the infrastructure of this project. Analyze the
+following task and ask me what you need: [architectural brief for a
+cost-optimized multi-tenant deployment — shared app tier, one PostgreSQL
+database per tenant, PgBouncer, centralized observability, reverse proxy,
+backups]. After finishing the analysis, divide the task into multiple steps and
+we will start updating the project. Do not start the steps automatically, let me
+check every step."
+
+**Context.** `AGENTS.md`, `docker-compose.yml`, `Makefile`,
+`backend/app/{config,database,dependencies,main,security,telemetry}.py`,
+`backend/alembic/env.py`, `frontend/src/services/apiClient.ts`, and
+`docs/architecture.md`.
+
+**Result and review.** The model first **audited** the current stack and asked
+eight blocking questions (deliverable scope, tenant resolution, registry
+location, engine management, migrations, frontend routing, observability
+attributes, backward compatibility) before writing any code. The human chose:
+code-only groundwork (no proxy/PgBouncer/backup yet), subdomain resolution with
+a header fallback, a control-plane registry with a static dev fallback, a lazy
+per-tenant engine cache, a migration fan-out, runtime frontend config, and
+opt-in backward compatibility. The work was then delivered as eight reviewable
+steps, each stopped for approval:
+
+1. Design doc (`docs/multitenancy.md`) + settings.
+2. Tenant registry + separate control-plane Alembic environment.
+3. Tenant resolution dependency + token/tenant cross-check.
+4. Per-tenant engine cache + `get_db` rewiring.
+5. OTel tenant propagation (`tenant.id` / `tenant.slug`).
+6. Migration fan-out script + `make migrate-tenants`.
+7. Frontend runtime config (`/config.json`).
+8. Documentation and validation.
+
+**Correction.** During step 6 the fan-out reported success but migrated the
+wrong database: `alembic/env.py` unconditionally overwrote the per-tenant URL
+with the settings URL. The fix (only fall back when no URL is set) was verified
+by migrating two throwaway SQLite tenant databases and confirming each got the
+full schema; it is recorded in `docs/operations.md` (entry 5).
+
+**Verification.** Each step ran its focused tests plus the full backend suite
+(306 tests) and the frontend suite (162 tests); `ruff check`/`format --check`,
+`tsc --noEmit`, ESLint, and `vite build` all passed. Multi-tenancy is opt-in, so
+the existing single-tenant stack, tests, and CI stayed green throughout.
