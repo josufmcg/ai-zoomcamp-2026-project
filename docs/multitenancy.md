@@ -141,14 +141,19 @@ bounded regardless of how many tenants exist.
 ## 6. Migrations across tenants
 
 Tenant databases share one schema, so they are migrated by a **fan-out** script
-(`backend/scripts/migrate_tenants.py`) that:
+(`backend/scripts/migrate_tenants.py`, run with `make migrate-tenants`) that:
 
 1. Reads every tenant from the registry.
 2. Runs `alembic upgrade head` against each tenant's database.
 
+Disabled tenants are skipped unless `--include-disabled` is passed, and a
+failure on one tenant is recorded without stopping the rest (the script exits
+non-zero if any tenant failed). The core `run_migrations(registry, runner)`
+takes a runner callable, so the fan-out is unit-tested with a fake runner.
+
 The existing single-database `alembic` command is unchanged for development.
 The control-plane database is migrated separately with its own Alembic
-environment.
+environment (`make migrate-control`).
 
 ## 7. Observability
 
