@@ -30,6 +30,7 @@ from app.tenants import (
     TenantRegistry,
     resolve_tenant,
 )
+from app.tenants.context import get_current_tenant
 
 # ``tokenUrl`` points at the login endpoint so the Swagger UI can obtain a
 # token. ``auto_error=True`` makes a missing header return 401 automatically.
@@ -52,9 +53,17 @@ def _invalid_credentials() -> HTTPException:
 def get_tenant_context(request: Request) -> TenantContext | None:
     """Resolve the request's tenant, or ``None`` in single-tenant mode.
 
+    The telemetry middleware resolves the tenant first and stores it in a
+    context variable; this dependency reuses that value so resolution happens
+    once per request. When the middleware did not run (for example a bare app in
+    a unit test) it falls back to resolving directly.
+
     Raises ``404`` when no tenant resolves and ``403`` when the resolved tenant
     is disabled (see ``docs/multitenancy.md``).
     """
+    cached = get_current_tenant()
+    if cached is not None:
+        return cached
     settings: Settings = request.app.state.settings
     registry: TenantRegistry = request.app.state.tenant_registry
     return resolve_tenant(request, settings, registry)

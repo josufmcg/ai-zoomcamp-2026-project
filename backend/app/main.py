@@ -69,8 +69,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.tenant_registry = tenant_registry
     app.state.tenant_engines = tenant_engines
 
-    # Count every request by matched route and response status code.
-    app.add_middleware(RequestMetricsMiddleware, telemetry=telemetry)
+    # Count every request by matched route and response status code, and (in
+    # multi-tenant mode) enrich the span, counter, and log context with the
+    # resolved tenant.
+    app.add_middleware(
+        RequestMetricsMiddleware,
+        telemetry=telemetry,
+        settings=settings,
+        registry=tenant_registry,
+    )
 
     # Allow the browser SPA to call the API (backlog task 14). The SPA runs on
     # a different origin than the API, so without this the browser blocks every

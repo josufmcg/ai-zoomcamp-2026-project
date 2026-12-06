@@ -158,11 +158,20 @@ backend enriches telemetry with tenant attributes:
 
 - **Traces:** `tenant.id` and `tenant.slug` set on the request span.
 - **Metrics:** the same attributes added to the request counter.
-- **Logs:** the same attributes attached to log records.
+- **Logs:** the resolved tenant is stored in a `contextvars.ContextVar`
+  (`app.tenants.context`) for the duration of the request, so any log record
+  emitted during handling can read it via `get_current_tenant()`.
 
-A context variable carries the resolved tenant through the request so any
-instrument created during handling can read it. In single-tenant mode the
-attributes are simply absent.
+The `RequestMetricsMiddleware` resolves the tenant once per request (reusing the
+same resolver as the request dependency), stores it in the context variable, and
+adds the attributes to the span and counter. Resolution failures are ignored by
+the middleware — the request dependency still raises the proper `404`/`403`, and
+the span simply carries no tenant attributes. In single-tenant mode the
+attributes are absent.
+
+Because the attributes are attached to spans and metrics (not only to the
+resource), Grafana can filter and group by `tenant.slug` across traces, metrics,
+and logs without a per-tenant stack.
 
 ## 8. Upgrade path to dedicated instances
 
