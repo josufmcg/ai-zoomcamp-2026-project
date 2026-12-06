@@ -105,6 +105,27 @@ flowchart LR
 See [docs/architecture.md](docs/architecture.md) for the full stack rationale
 and [docs/specs.md](docs/specs.md) for the functional requirements.
 
+### Multi-tenancy (prepared, opt-in)
+
+The application is prepared to serve many property management firms from one
+deployment, each backed by its **own PostgreSQL database**. This is **opt-in**
+and off by default (`TENANT_MODE=single`), so the local stack above is
+unchanged. When enabled (`TENANT_MODE=multi`):
+
+- A request resolves its tenant from the host subdomain (`acme.efinges.es`),
+  then a custom domain, then the `X-Tenant` header, then `DEFAULT_TENANT_SLUG`.
+- Each tenant gets its own lazily-created, bounded database engine; `get_db`
+  routes the request to it.
+- The JWT carries a `tenant` claim, so a token from one tenant is rejected on
+  another tenant's host.
+- `tenant.id` / `tenant.slug` are added to traces, metrics, and logs.
+- `make migrate-tenants` migrates every tenant database; `make migrate-control`
+  migrates the control-plane registry.
+- The frontend loads `/config.json` at runtime, so one build serves every
+  tenant.
+
+See [docs/multitenancy.md](docs/multitenancy.md) for the full design.
+
 ## Repository layout
 
 - `backend/`: FastAPI application (see `backend/README.md`).
@@ -190,6 +211,14 @@ make up POSTGRES_PORT=5434   # use a different host port for PostgreSQL
 | `SECRET_KEY` | `dev-only-secret-key-change-me-in-production` | Secret used to sign JWTs |
 | `EFINGES_SUBNET` | `10.215.25.0/24` | Docker Compose network subnet |
 | `EFINGES_TAG` | `local` | Image tag for the backend and frontend images |
+| `TENANT_MODE` | `single` | `single` or `multi`; enables per-tenant database routing |
+| `TENANT_BASE_DOMAIN` | `efinges.es` | Base domain for subdomain tenant resolution |
+| `TENANT_HEADER_NAME` | `X-Tenant` | Header fallback for tenant resolution (local dev/tests) |
+| `CONTROL_DATABASE_URL` | _(unset)_ | Control-plane database holding the tenant registry |
+| `TENANTS` | _(empty)_ | Static `slug=database_url` list (dev fallback) |
+| `DEFAULT_TENANT_SLUG` | _(unset)_ | Fallback tenant when none resolves |
+| `TENANT_POOL_SIZE` | `5` | Per-tenant engine pool size |
+| `TENANT_MAX_OVERFLOW` | `5` | Per-tenant engine max overflow connections |
 
 The frontend reads the backend URL from `VITE_API_URL` (never
 `NEXT_PUBLIC_API_URL`). Because Vite inlines it at build time, changing it
@@ -199,6 +228,11 @@ and recreate only the frontend service with:
 ```bash
 make frontend-reload VITE_API_URL=http://SERVER_ADDRESS:9000
 ```
+
+The frontend also loads `/config.json` at runtime (`apiBaseUrl`), which takes
+precedence over the build-time `VITE_API_URL`. This lets one build serve every
+tenant: mount a different `config.json` per deployment (an empty `apiBaseUrl`
+means same-origin). See [docs/multitenancy.md](docs/multitenancy.md).
 
 ### How the services fit together
 

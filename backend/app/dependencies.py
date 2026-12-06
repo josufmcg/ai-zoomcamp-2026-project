@@ -13,7 +13,7 @@ access.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, status
@@ -24,6 +24,13 @@ from app.config import Settings
 from app.database import Database
 from app.models import User, UserRole
 from app.security import JWT_ERRORS, decode_access_token
+from app.tenants import (
+    TenantContext,
+    TenantEngineCache,
+    TenantRegistry,
+    resolve_tenant,
+)
+from app.tenants.context import get_current_tenant
 
 # ``tokenUrl`` points at the login endpoint so the Swagger UI can obtain a
 # token. ``auto_error=True`` makes a missing header return 401 automatically.
@@ -43,10 +50,43 @@ def _invalid_credentials() -> HTTPException:
     )
 
 
-def get_db(request: Request) -> Session:
-    """Yield a request-scoped database session, closing it afterwards."""
-    database: Database = request.app.state.db
-    session = database.session()
+def get_tenant_context(request: Request) -> TenantContext | None:
+    """Resolve the request's tenant, or ``None`` in single-tenant mode.
+
+    The telemetry middleware resolves the tenant first and stores it in a
+    context variable; this dependency reuses that value so resolution happens
+    once per request. When the middleware did not run (for example a bare app in
+    a unit test) it falls back to resolving directly.
+
+    Raises ``404`` when no tenant resolves and ``403`` when the resolved tenant
+    is disabled (see ``docs/multitenancy.md``).
+    """
+    cached = get_current_tenant()
+    if cached is not None:
+        return cached
+    settings: Settings = request.app.state.settings
+    registry: TenantRegistry = request.app.state.tenant_registry
+    return resolve_tenant(request, settings, registry)
+
+
+# Convenient annotated dependency for endpoints that need the tenant context.
+CurrentTenant = Annotated[TenantContext | None, Depends(get_tenant_context)]
+
+
+def get_db(request: Request, tenant: CurrentTenant) -> Iterator[Session]:
+    """Yield a request-scoped database session, closing it afterwards.
+
+    In multi-tenant mode the session is bound to the resolved tenant's engine
+    (created lazily and cached per slug); in single-tenant mode it uses the
+    process-wide engine from ``DATABASE_URL``, exactly as before.
+    """
+    if tenant is not None:
+        cache: TenantEngineCache = request.app.state.tenant_engines
+        engine = cache.get(tenant.slug, tenant.database_url)
+        session = Session(bind=engine, autoflush=False, expire_on_commit=False)
+    else:
+        database: Database = request.app.state.db
+        session = database.session()
     try:
         yield session
     finally:
@@ -57,8 +97,14 @@ def get_current_user(
     request: Request,
     token: Annotated[str, Depends(oauth2_scheme)],
     session: Annotated[Session, Depends(get_db)],
+    tenant: CurrentTenant,
 ) -> User:
-    """Resolve and return the signed-in user, or raise 401."""
+    """Resolve and return the signed-in user, or raise 401.
+
+    In multi-tenant mode the token's ``tenant`` claim must match the tenant the
+    request resolved to, so a token issued for one tenant cannot be replayed on
+    another tenant's host. A mismatch is rejected with ``403``.
+    """
     settings: Settings = request.app.state.settings
     try:
         claims = decode_access_token(
@@ -77,6 +123,15 @@ def get_current_user(
         user_id = int(subject)
     except (TypeError, ValueError) as exc:
         raise _invalid_credentials() from exc
+
+    # Cross-check the token's tenant against the resolved tenant. Only enforced
+    # when both are present, so single-tenant tokens (no claim) keep working.
+    token_tenant = claims.get("tenant")
+    if tenant is not None and token_tenant is not None and token_tenant != tenant.slug:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Token does not belong to this tenant",
+        )
 
     user = session.get(User, user_id)
     if user is None or not user.is_active:

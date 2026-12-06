@@ -193,6 +193,40 @@ The `./observability/` directory structures the monitoring tools:
 * **`tempo.yaml`**: Captures distributed traces for performance bottleneck analysis.
 * **Grafana Dashboards**: Pre-provisioned dashboards provide real-time visualization of HTTP request rates, error codes, and container resource usage at `http://localhost:3001`.
 
+### 3.6 Multi-Tenancy (per-tenant databases)
+
+EFINGES is prepared to run as a **shared multi-tenant application** with **one
+PostgreSQL database per tenant** (property management firm), while staying fully
+backward compatible with the single-tenant development stack. The full design is
+in [`docs/multitenancy.md`](multitenancy.md); the code lives in
+`backend/app/tenants/`.
+
+* **Tenant resolution** (`app/tenants/resolution.py`): a request resolves its
+  tenant from the host subdomain (`acme.efinges.es`), then a custom domain, then
+  the `X-Tenant` header (local dev/tests), then `DEFAULT_TENANT_SLUG`. Unknown
+  tenants return `404`; disabled tenants return `403`.
+* **Registry** (`app/tenants/registry.py`): maps a slug to a tenant record from
+  the control-plane database (`CONTROL_DATABASE_URL`) or the static `TENANTS`
+  fallback. The control plane has its own Alembic environment
+  (`alembic_control.ini`).
+* **Per-tenant engines** (`app/tenants/engine_cache.py`): one lazily-created,
+  bounded engine per tenant, cached on `app.state.tenant_engines` and disposed
+  on shutdown. `get_db` binds each request's session to the resolved tenant's
+  engine.
+* **Token binding**: the JWT carries a `tenant` claim, and a token issued for
+  one tenant is rejected (`403`) on another tenant's host.
+* **Observability**: `tenant.id` / `tenant.slug` are added to request spans,
+  metrics, and the log context, so Grafana can filter per tenant without a
+  per-tenant stack.
+* **Migrations**: `make migrate-tenants` fans out `alembic upgrade head` across
+  every tenant database.
+* **Frontend**: the SPA loads `/config.json` at runtime (`apiBaseUrl`), so one
+  build serves every tenant; an empty value means same-origin.
+
+Multi-tenancy is **opt-in** (`TENANT_MODE=single` by default): with it off, the
+app behaves exactly as before — one process-wide engine from `DATABASE_URL`, no
+tenant resolution, no tenant telemetry attributes.
+
 ## 4. Integration Testing Strategy
 * **Separation:** Unit tests run in-memory or mocked. Integration tests run against a spinning test database container.
 * **Key Workflows Tested:**
@@ -219,7 +253,7 @@ The `./observability/` directory structures the monitoring tools:
 README.md
 AGENTS.md               # project instructions (and .cursorrules, .github/copilot-instructions.md)
 .github/                # workflows/ci.yml, prompts/, agents/, pull_request_template.md
-backend/                # FastAPI app/ (routers, models, schemas, access), tests/, alembic/, scripts/
+backend/                # FastAPI app/ (routers, models, schemas, access, tenants), tests/, alembic/, alembic_control/, scripts/
 frontend/               # React + Vite SPA (src/pages, services, auth, hooks, types)
 openapi.yaml            # exported API contract (single source of truth)
 docker-compose.yml      # backend, frontend, postgres + observability pipeline
@@ -227,6 +261,6 @@ Dockerfile.backend
 Dockerfile.frontend
 observability/          # otel-collector, prometheus, loki, tempo, grafana config
 security/               # Bandit + Trivy reports and their triage
-Makefile                # install/run/test/lint/build/up/seed/security/...
-docs/                   # specs, architecture, backlog, ai_policy, ai_workflow, pr_audits, operations
+Makefile                # install/run/test/lint/build/up/seed/security/migrate-tenants/...
+docs/                   # specs, architecture, multitenancy, backlog, ai_policy, ai_workflow, pr_audits, operations
 ```

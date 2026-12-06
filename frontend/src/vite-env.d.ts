@@ -1,7 +1,10 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  /** Base URL of the EFINGES backend API. */
+  /**
+   * Build-time fallback for the backend API base URL. The deployment's runtime
+   * `/config.json` (`apiBaseUrl`) takes precedence; see `services/runtimeConfig.ts`.
+   */
   readonly VITE_API_URL?: string;
 }
 

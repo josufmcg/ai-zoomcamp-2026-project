@@ -39,7 +39,8 @@ SEED_DATABASE_URL ?= postgresql+psycopg://efinges:efinges@127.0.0.1:$(POSTGRES_P
 
 .PHONY: install run test build lint openapi-check security seed seed-reset \
 	backend-install backend-run backend-test backend-test-integration \
-	backend-migrate backend-revision backend-openapi backend-seed backend-seed-reset \
+	backend-migrate backend-migrate-control backend-migrate-tenants backend-revision \
+	backend-openapi backend-seed backend-seed-reset \
 	backend-lint \
 	frontend-install frontend-run frontend-reload frontend-test \
 	frontend-build frontend-lint \
@@ -71,6 +72,12 @@ build: frontend-build
 
 ## Apply the database migrations (alembic upgrade head)
 migrate: backend-migrate
+
+## Apply the control-plane migrations (tenant registry; needs CONTROL_DATABASE_URL)
+migrate-control: backend-migrate-control
+
+## Migrate every tenant database to head (fan-out over the tenant registry)
+migrate-tenants: backend-migrate-tenants
 
 ## Create a new migration from the current models (use m="message")
 revision: backend-revision
@@ -140,6 +147,12 @@ backend-test-integration:
 
 backend-migrate:
 	cd $(BACKEND_DIR) && uv run alembic upgrade head
+
+backend-migrate-control:
+	cd $(BACKEND_DIR) && uv run alembic -c alembic_control.ini upgrade head
+
+backend-migrate-tenants:
+	cd $(BACKEND_DIR) && uv run python -m scripts.migrate_tenants
 
 backend-revision:
 	cd $(BACKEND_DIR) && uv run alembic revision --autogenerate -m "$(m)"

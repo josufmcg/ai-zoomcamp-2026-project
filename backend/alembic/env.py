@@ -24,8 +24,11 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Inject the application's database URL into the Alembic configuration.
-config.set_main_option("sqlalchemy.url", get_settings().database_url)
+# Inject the application's database URL into the Alembic configuration, unless
+# a caller already set one programmatically (the tenant migration fan-out in
+# ``scripts/migrate_tenants.py`` sets a different URL per tenant).
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", get_settings().database_url)
 
 target_metadata = Base.metadata
 

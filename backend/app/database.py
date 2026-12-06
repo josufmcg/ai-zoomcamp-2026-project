@@ -29,12 +29,23 @@ def _is_memory_sqlite(url: str) -> bool:
     return url.startswith("sqlite") and ":memory:" in url
 
 
-def create_db_engine(url: str, *, echo: bool = False) -> Engine:
+def create_db_engine(
+    url: str,
+    *,
+    echo: bool = False,
+    pool_size: int | None = None,
+    max_overflow: int | None = None,
+) -> Engine:
     """Create an engine for ``url`` with sensible per-dialect options.
 
     In-memory SQLite databases need a single shared connection (``StaticPool``)
     so that tables created on one connection are visible to the next; the
     default pool would hand out a fresh, empty database each time.
+
+    ``pool_size`` and ``max_overflow`` bound the connection pool for
+    file-backed databases (used per tenant so one tenant cannot exhaust
+    PostgreSQL connections). They are ignored for in-memory SQLite, whose
+    ``StaticPool`` has no such knobs.
     """
     if _is_memory_sqlite(url):
         return create_engine(
@@ -44,15 +55,29 @@ def create_db_engine(url: str, *, echo: bool = False) -> Engine:
             poolclass=StaticPool,
             connect_args={"check_same_thread": False},
         )
-    return create_engine(url, echo=echo, future=True)
+    pool_kwargs: dict[str, int] = {}
+    if pool_size is not None:
+        pool_kwargs["pool_size"] = pool_size
+    if max_overflow is not None:
+        pool_kwargs["max_overflow"] = max_overflow
+    return create_engine(url, echo=echo, future=True, **pool_kwargs)
 
 
 class Database:
     """Owns the engine and session factory for one application instance."""
 
-    def __init__(self, url: str, *, echo: bool = False) -> None:
+    def __init__(
+        self,
+        url: str,
+        *,
+        echo: bool = False,
+        pool_size: int | None = None,
+        max_overflow: int | None = None,
+    ) -> None:
         self.url = url
-        self.engine = create_db_engine(url, echo=echo)
+        self.engine = create_db_engine(
+            url, echo=echo, pool_size=pool_size, max_overflow=max_overflow
+        )
         self.session_factory = sessionmaker(
             bind=self.engine,
             autoflush=False,
