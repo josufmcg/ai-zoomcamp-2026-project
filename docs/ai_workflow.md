@@ -511,3 +511,16 @@ security` refreshed the Bandit and Trivy reports, and the triage in
 a PDF (matching SHA-256), returned **200** for a resident download and **403**
 for a resident upload, and downloaded a `factura año.pdf` attachment with the
 correct `Content-Disposition`.
+
+**CI follow-up.** The first GitHub Actions run exposed a startup race: the
+Bitnami MinIO image's bootstrap server answered `/minio/health/live` before
+bucket initialization completed, then shut down while the integration tests
+were beginning. CI now waits for the entrypoint's `MinIO setup finished` log
+marker before checking liveness, so it only accepts the final server.
+
+**Follow-up verification.** The same Bitnami image became live after this
+marker in a local startup check. The backend unit suite (374 tests), all 17
+integration workflows (including the four bill-file workflows), and Ruff check
+and format checks passed. The frontend portions of `make lint` and `make test`
+could not run because the environment's npm shim reported `shim integrity
+check failed`.

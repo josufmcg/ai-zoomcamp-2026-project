@@ -111,10 +111,15 @@ jobs:
             --env MINIO_ROOT_PASSWORD=efinges-minio \
             --env MINIO_DEFAULT_BUCKETS=efinges-files-test \
             bitnamilegacy/minio:2025.7.23-debian-12-r5
-          for attempt in $(seq 1 30); do
-            if curl --fail --silent http://127.0.0.1:9000/minio/health/live > /dev/null; then
-              echo "MinIO is ready"
-              exit 0
+          for attempt in $(seq 1 60); do
+            # The Bitnami entrypoint briefly starts MinIO to create default
+            # buckets, then stops it before starting the final server. Do not
+            # accept that bootstrap server as ready.
+            if docker logs ci-minio 2>&1 | grep -q "MinIO setup finished"; then
+              if curl --fail --silent http://127.0.0.1:9000/minio/health/live > /dev/null; then
+                echo "MinIO is ready"
+                exit 0
+              fi
             fi
             sleep 2
           done
