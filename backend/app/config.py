@@ -62,6 +62,53 @@ class Settings(BaseSettings):
     # Service name reported to the observability pipeline.
     otel_service_name: str = "efinges-backend"
 
+    # --- File storage (bill attachments) ------------------------------------
+    #
+    # Uploaded files live in an S3-compatible object store. ``s3`` talks to a
+    # real service (MinIO locally, S3 in production); ``memory`` keeps objects
+    # in a process-local dictionary and is what the unit suite uses, so tests
+    # never need a network or a running container.
+    storage_backend: Literal["s3", "memory"] = "s3"
+
+    # Endpoint of the S3-compatible service, for example
+    # ``http://minio:9000`` inside the compose network or
+    # ``http://127.0.0.1:9000`` from the host. Leave unset to use the AWS
+    # default endpoint resolution.
+    s3_endpoint_url: str | None = None
+
+    # Signing region. MinIO accepts any value; AWS requires the real one.
+    s3_region: str = "us-east-1"
+
+    # Bucket that holds every object. The backend creates it on first use when
+    # it is missing, so a hand-started MinIO needs no manual setup.
+    s3_bucket: str = "efinges-files"
+
+    # Credentials for the object store. The defaults match the local MinIO
+    # container; production must supply real credentials.
+    s3_access_key_id: str = "efinges"
+    s3_secret_access_key: str = "efinges-minio"
+
+    # Path-style addressing (``http://host/bucket/key``) is required by MinIO
+    # and most S3-compatible services; AWS accepts it too.
+    s3_use_path_style: bool = True
+
+    # Largest single file accepted, in bytes. Defaults to 30 MiB.
+    file_max_size_bytes: int = 30 * 1024 * 1024
+
+    # Content types accepted for upload, comma-separated. The declared type
+    # must be in this list *and* the file's leading bytes must match it, so a
+    # renamed executable cannot pose as a PDF.
+    file_allowed_content_types: str = "application/pdf,image/jpeg,image/png,image/webp"
+
+    @property
+    def allowed_content_types(self) -> frozenset[str]:
+        """The accepted upload content types, ignoring empty entries."""
+        return frozenset(
+            entry.strip().lower()
+            for entry in self.file_allowed_content_types.split(",")
+            if entry.strip()
+        )
+
     # --- Multi-tenancy (see docs/multitenancy.md) ---------------------------
     #
     # ``single`` keeps the original behavior: one process-wide database from

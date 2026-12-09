@@ -68,6 +68,7 @@ The system defines three distinct user roles with specific access levels:
 
 * **Creation:** Bills are created **manually** by Managers for individual units.
 * **Billing Structure:** Each unit receives its own bill (e.g., monthly rent, utilities, or maintenance charges are tracked separately per unit).
+* **Attachments:** A bill can carry **several supporting files** (an invoice PDF, a photo of a receipt, a scanned contract), each up to **30 MB**. Managers upload and remove them; residents download the attachments of their own units' bills. The bytes live in an S3-compatible object store and the metadata in the `files` table.
 * **Bill Statuses:**
 * `Pending`: Issued but not yet paid.
 * `Paid`: Successfully settled.

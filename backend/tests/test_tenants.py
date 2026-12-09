@@ -110,6 +110,15 @@ def test_registry_from_settings_uses_static_tenants() -> None:
     assert registry.get("acme") is not None
 
 
+def test_database_lookup_without_a_session_factory_raises() -> None:
+    """The guard replaces an ``assert`` so ``python -O`` cannot skip it."""
+
+    registry = TenantRegistry(static_tenants={"acme": "postgresql+psycopg://host/acme"})
+
+    with pytest.raises(RuntimeError, match="no control database session factory"):
+        registry._get_from_database("acme")
+
+
 # --- Control database ------------------------------------------------------
 
 

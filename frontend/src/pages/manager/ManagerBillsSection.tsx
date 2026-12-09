@@ -17,6 +17,7 @@ import { useI18n } from "../../i18n/I18nContext";
 import { billingApi, propertyApi } from "../../services";
 import type { Bill } from "../../types/billing";
 import type { Unit } from "../../types/property";
+import { BillAttachments } from "../BillAttachments";
 import { formatAmount, formatDate, unitTypeLabel } from "../format";
 import {
   AsyncSection,
@@ -48,7 +49,7 @@ function todayIso(): string {
 }
 
 /** One bill row with a pay action while it is unpaid. */
-function BillRow({ bill, onPaid }: { bill: Bill; onPaid: () => void }) {
+function BillRow({ bill, onChanged }: { bill: Bill; onChanged: () => void }) {
   const { language, t } = useI18n();
   const [paying, setPaying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,7 +59,7 @@ function BillRow({ bill, onPaid }: { bill: Bill; onPaid: () => void }) {
     setError(null);
     try {
       await billingApi.payBill(bill.id);
-      onPaid();
+      onChanged();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to mark paid.");
     } finally {
@@ -106,6 +107,12 @@ function BillRow({ bill, onPaid }: { bill: Bill; onPaid: () => void }) {
           <Notice tone="red">{error}</Notice>
         </div>
       )}
+      <BillAttachments
+        billId={bill.id}
+        files={bill.files}
+        canManage
+        onChanged={onChanged}
+      />
     </li>
   );
 }
@@ -248,7 +255,7 @@ export function ManagerBillsSection() {
         render={(rows) => (
           <ul className="flex flex-col gap-3" data-testid="bill-list">
             {rows.map((bill) => (
-              <BillRow key={bill.id} bill={bill} onPaid={bills.reload} />
+              <BillRow key={bill.id} bill={bill} onChanged={bills.reload} />
             ))}
           </ul>
         )}

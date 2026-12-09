@@ -26,6 +26,7 @@ from app.models import (
     UserRole,
 )
 from app.security import hash_password
+from app.storage import MemoryStorage
 
 
 @pytest.fixture
@@ -61,12 +62,14 @@ def api_settings() -> Settings:
     """Settings pointing the application at an in-memory database.
 
     Uses a fixed ``SECRET_KEY`` (at least 32 bytes, as HMAC-SHA256 expects) so
-    tests can decode the tokens the app issues.
+    tests can decode the tokens the app issues. The storage backend is the
+    in-process one, so the suite never needs a network or a container.
     """
     return Settings(
         _env_file=None,
         database_url="sqlite:///:memory:",
         secret_key="test-secret-key-at-least-32-bytes-long",
+        storage_backend="memory",
     )
 
 
@@ -253,6 +256,18 @@ def db_session(api_app: FastAPI) -> Iterator[Session]:
         yield session
     finally:
         session.close()
+
+
+@pytest.fixture
+def storage(api_app: FastAPI) -> MemoryStorage:
+    """The application's in-memory object store, for asserting stored objects.
+
+    The unit suite configures ``STORAGE_BACKEND=memory``, so this is the same
+    instance the endpoints use; tests can check that an upload really landed and
+    that a delete really removed it.
+    """
+    assert isinstance(api_app.state.storage, MemoryStorage)
+    return api_app.state.storage
 
 
 @pytest.fixture

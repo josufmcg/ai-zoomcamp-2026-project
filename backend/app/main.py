@@ -17,11 +17,13 @@ from app.routers import (
     assignments,
     auth,
     bills,
+    files,
     governance,
     incidences,
     property,
     users,
 )
+from app.storage import build_storage
 from app.telemetry import RequestMetricsMiddleware, Telemetry
 from app.tenants import TenantEngineCache, TenantRegistry
 
@@ -31,6 +33,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     telemetry = Telemetry(settings)
     database = Database(settings.database_url)
+    # One object-store client for the whole application (bill attachments).
+    storage = build_storage(settings)
 
     # The tenant registry resolves a request's tenant to its database. When a
     # control database is configured it is the source of truth; otherwise the
@@ -65,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.telemetry = telemetry
     app.state.db = database
+    app.state.storage = storage
     app.state.control_db = control_database
     app.state.tenant_registry = tenant_registry
     app.state.tenant_engines = tenant_engines
@@ -112,6 +117,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # Manual bills (backlog task 10).
     app.include_router(bills.router)
+
+    # Bill attachments (files in the object store).
+    app.include_router(files.router)
 
     # Incidences and comment threads (backlog task 11).
     app.include_router(incidences.router)

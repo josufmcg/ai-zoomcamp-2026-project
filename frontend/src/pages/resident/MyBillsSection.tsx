@@ -24,6 +24,7 @@ import {
   filterBills,
   type BillFilter,
 } from "./billFilter";
+import { BillAttachments } from "../BillAttachments";
 import { formatAmount, formatDate, unitTypeLabel } from "../format";
 import { AsyncSection, SectionCard, StatusBadge } from "../components";
 
@@ -101,32 +102,40 @@ export function MyBillsSection() {
             {visible.map((bill) => (
               <li
                 key={bill.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-slate-200 px-4 py-3 dark:border-slate-700"
+                className="rounded-md border border-slate-200 px-4 py-3 dark:border-slate-700"
                 data-testid={`bill-${bill.id}`}
               >
-                <div>
-                  <p className="font-medium text-slate-900 dark:text-slate-100">
-                    {bill.description}
-                  </p>
-                  <p className="text-sm text-slate-600 dark:text-slate-400">
-                    {bill.unit_identifier} ({t(unitTypeLabel(bill.unit_type))})
-                    {" · "}
-                        {t("issued")} {formatDate(bill.issue_date, language)}
-                    {" · "}
-                        {t("due")} {formatDate(bill.due_date, language)}
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <p className="font-medium text-slate-900 dark:text-slate-100">
+                      {bill.description}
+                    </p>
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      {bill.unit_identifier} ({t(unitTypeLabel(bill.unit_type))})
+                      {" · "}
+                      {t("issued")} {formatDate(bill.issue_date, language)}
+                      {" · "}
+                      {t("due")} {formatDate(bill.due_date, language)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {formatAmount(bill.amount, "USD", language)}
+                    </span>
+                    <span data-testid={`bill-status-${bill.id}`}>
+                      <StatusBadge
+                        label={statusLabel(bill.status)}
+                        tone={statusTone(bill.status)}
+                      />
+                    </span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3">
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
-                    {formatAmount(bill.amount, "USD", language)}
-                  </span>
-                  <span data-testid={`bill-status-${bill.id}`}>
-                    <StatusBadge
-                      label={statusLabel(bill.status)}
-                      tone={statusTone(bill.status)}
-                    />
-                  </span>
-                </div>
+                <BillAttachments
+                  billId={bill.id}
+                  files={bill.files}
+                  canManage={false}
+                  onChanged={request.reload}
+                />
               </li>
             ))}
           </ul>

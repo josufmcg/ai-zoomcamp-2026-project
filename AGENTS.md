@@ -20,6 +20,7 @@ EFINGES is a residential property management platform for property management fi
 - Authentication is OAuth2 password flow returning a JWT with user id and role. Return 401 for missing or invalid tokens and 403 for insufficient role.
 - The SPA and the API are different origins (ports 3000 and 8000), so the backend must allow the frontend origin via `CORS_ALLOW_ORIGINS`. Keep that list in sync with wherever the SPA is served; without it the browser discards every API response even though the request succeeded.
 - Bills are created manually by managers only. Stored status is pending or paid; overdue is always computed from the due date, never stored.
+- A bill can carry several attachments (files), each up to 30 MB. The bytes live in an S3-compatible object store and the metadata in the `files` table; the API proxies uploads and downloads, so the browser never talks to the store directly. Managers upload and remove attachments; anyone who can read the bill can download them.
 - Incidence statuses follow submitted → in progress → resolved → closed, in that order; only the immediate next stage is allowed and "closed" is terminal.
 - All resident-manager communication happens in comment threads attached to incidences. There is no direct messaging.
 - Voting is one ballot per eligible owned unit: a resident owning N units in an initiative's scope casts N ballots. Reject a second ballot for the same unit and any vote after the close date.

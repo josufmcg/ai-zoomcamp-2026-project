@@ -23,6 +23,7 @@ from app.models.columns import enum_column
 if TYPE_CHECKING:
     # Imported for the string relationship annotations only; importing these at
     # runtime would create an import cycle between the model modules.
+    from app.models.files import StoredFile
     from app.models.property import Unit
 
 
@@ -71,6 +72,14 @@ class Bill(Base):
     )
 
     unit: Mapped[Unit] = relationship(back_populates="bills")
+    # Attachments (invoices, receipts, photos). Ordered by creation so a
+    # response lists them in the order they were uploaded, and the order is
+    # stable across requests.
+    files: Mapped[list[StoredFile]] = relationship(
+        secondary="bill_files",
+        back_populates="bills",
+        order_by="StoredFile.created_at, StoredFile.id",
+    )
 
     def display_status(self, today: date) -> BillDisplayStatus:
         """Return the status a client should see for this bill.

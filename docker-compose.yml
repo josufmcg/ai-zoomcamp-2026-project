@@ -30,8 +30,19 @@ services:
       # Send traces, metrics, and logs to the collector (backlog task 4).
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
       OTEL_SERVICE_NAME: efinges-backend
+      # Object storage for bill attachments. MinIO is reachable only on the
+      # compose network; the browser never talks to it directly (the API
+      # proxies uploads and downloads).
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-s3}
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_BUCKET: ${S3_BUCKET:-efinges-files}
+      S3_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-efinges}
+      S3_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-efinges-minio}
+      S3_USE_PATH_STYLE: "true"
     depends_on:
       postgres:
+        condition: service_healthy
+      minio:
         condition: service_healthy
       otel-collector:
         condition: service_started
@@ -75,6 +86,39 @@ services:
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U efinges -d efinges"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # --- Object storage for bill attachments --------------------------------
+  #
+  # MinIO is an S3-compatible service used locally in place of AWS S3. The API
+  # is published on 127.0.0.1 so the integration suite and a hand-run backend
+  # can reach it; the console is published for inspection. The backend talks to
+  # it over the compose network, so the browser never needs direct access.
+  #
+  # The upstream `minio/minio` community images were withdrawn from Docker Hub
+  # (the community edition is now source-only), so this pins the Bitnami
+  # legacy build of the same server. Bitnami's entrypoint creates the bucket
+  # named in MINIO_DEFAULT_BUCKETS during startup, which replaces the separate
+  # `mc` init container the upstream image needed.
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-efinges}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-efinges-minio}
+      # Created on first start; the backend also creates it lazily.
+      MINIO_DEFAULT_BUCKETS: ${S3_BUCKET:-efinges-files}
+      # Serve the web console on 9001 for inspection.
+      MINIO_BROWSER: "on"
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9000}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9001}:9001"
+    volumes:
+      - minio_data:/bitnami/minio/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -150,6 +194,7 @@ services:
 
 volumes:
   postgres_data:
+  minio_data:
   prometheus_data:
   loki_data:
   tempo_data:

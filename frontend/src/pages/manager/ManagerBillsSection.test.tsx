@@ -27,6 +27,17 @@ const BILLS = [
     issue_date: "2026-01-01",
     due_date: "2026-02-01",
     status: "pending",
+    files: [
+      {
+        id: 5,
+        original_filename: "invoice.pdf",
+        content_type: "application/pdf",
+        size_bytes: 2048,
+        checksum_sha256: "a".repeat(64),
+        uploaded_by_id: 1,
+        created_at: "2026-01-02T10:00:00Z",
+      },
+    ],
   },
   {
     id: 2,
@@ -38,6 +49,7 @@ const BILLS = [
     issue_date: "2026-01-01",
     due_date: "2026-01-05",
     status: "paid",
+    files: [],
   },
 ];
 
@@ -45,6 +57,8 @@ const BILLS = [
 function mockApi() {
   const created: Array<Record<string, unknown>> = [];
   const paid: number[] = [];
+  const uploads: Array<{ billId: number; names: string[] }> = [];
+  const removed: number[] = [];
   const fetchMock = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input, init) => {
@@ -55,6 +69,20 @@ function mockApi() {
       if (payMatch && method === "POST") {
         paid.push(Number(payMatch[1]));
         return jsonResponse({ ...BILLS[0], status: "paid" });
+      }
+      const uploadMatch = url.match(/\/bills\/(\d+)\/files$/);
+      if (uploadMatch && method === "POST") {
+        const body = init?.body as FormData;
+        uploads.push({
+          billId: Number(uploadMatch[1]),
+          names: body.getAll("files").map((entry) => (entry as File).name),
+        });
+        return jsonResponse([], { status: 201 });
+      }
+      const deleteMatch = url.match(/\/files\/(\d+)$/);
+      if (deleteMatch && method === "DELETE") {
+        removed.push(Number(deleteMatch[1]));
+        return jsonResponse(null, { status: 204 });
       }
       if (url.includes("/bills") && method === "POST") {
         created.push(JSON.parse(String(init?.body)));
@@ -68,7 +96,7 @@ function mockApi() {
       }
       throw new Error(`Unexpected request to ${method} ${url}`);
     });
-  return { fetchMock, created, paid };
+  return { fetchMock, created, paid, uploads, removed };
 }
 
 describe("ManagerBillsSection", () => {
@@ -132,5 +160,88 @@ describe("ManagerBillsSection", () => {
     await user.click(screen.getByRole("button", { name: "Mark paid" }));
 
     await waitFor(() => expect(paid).toEqual([1]));
+  });
+
+  it("uploads every selected file to the bill", async () => {
+    const user = userEvent.setup();
+    const { uploads } = mockApi();
+    renderWithProviders(
+      <ManagerBillsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() => expect(screen.getByTestId("bill-1")).toBeInTheDocument());
+
+    const input = screen.getByTestId("attachment-input-1");
+    await user.upload(input, [
+      new File(["a"], "invoice.pdf", { type: "application/pdf" }),
+      new File(["b"], "receipt.png", { type: "image/png" }),
+    ]);
+
+    await waitFor(() => expect(uploads).toHaveLength(1));
+    expect(uploads[0]).toEqual({
+      billId: 1,
+      names: ["invoice.pdf", "receipt.png"],
+    });
+  });
+
+  it("rejects an oversized file before uploading", async () => {
+    const user = userEvent.setup();
+    const { uploads } = mockApi();
+    renderWithProviders(
+      <ManagerBillsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() => expect(screen.getByTestId("bill-1")).toBeInTheDocument());
+
+    const oversized = new File(
+      [new Uint8Array(30 * 1024 * 1024 + 1)],
+      "huge.pdf",
+      { type: "application/pdf" },
+    );
+    await user.upload(screen.getByTestId("attachment-input-1"), oversized);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        /huge\.pdf is larger than the 30\.0 MB limit/,
+      ),
+    );
+    expect(uploads).toHaveLength(0);
+  });
+
+  it("removes an attachment", async () => {
+    const user = userEvent.setup();
+    const { removed } = mockApi();
+    renderWithProviders(
+      <ManagerBillsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("attachment-5")).toBeInTheDocument(),
+    );
+    await user.click(screen.getByTestId("attachment-remove-5"));
+
+    await waitFor(() => expect(removed).toEqual([5]));
+  });
+
+  it("shows the existing attachments with a download link", async () => {
+    mockApi();
+    renderWithProviders(
+      <ManagerBillsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("attachment-download-5")).toHaveTextContent(
+        "invoice.pdf",
+      ),
+    );
+    expect(screen.getByTestId("attachments-empty-2")).toBeInTheDocument();
   });
 });

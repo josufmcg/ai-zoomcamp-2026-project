@@ -1,6 +1,7 @@
 export {
   api,
   apiFetch,
+  apiFetchBlob,
   ApiError,
   API_BASE_URL,
   clearToken,
@@ -19,6 +20,7 @@ export { login } from "./auth";
 export * as propertyApi from "./property";
 export * as assignmentApi from "./assignments";
 export * as billingApi from "./billing";
+export * as fileApi from "./files";
 export * as maintenanceApi from "./maintenance";
 export * as governanceApi from "./governance";
 export * as userApi from "./users";

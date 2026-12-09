@@ -24,6 +24,7 @@ from app.config import Settings
 from app.database import Database
 from app.models import User, UserRole
 from app.security import JWT_ERRORS, decode_access_token
+from app.storage import StorageBackend
 from app.tenants import (
     TenantContext,
     TenantEngineCache,
@@ -141,6 +142,20 @@ def get_current_user(
 
 # Convenient annotated dependency for endpoints that only need the current user.
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+def get_storage(request: Request) -> StorageBackend:
+    """Return the application's object-store client.
+
+    The client is built once by the application factory and stored on
+    ``app.state``, so every request shares it (and, for S3, its bucket
+    readiness check) instead of constructing a new one per call.
+    """
+    return request.app.state.storage
+
+
+# Convenient annotated dependency for endpoints that store or read files.
+CurrentStorage = Annotated[StorageBackend, Depends(get_storage)]
 
 
 def require_role(*roles: UserRole) -> Callable[[CurrentUser], User]:

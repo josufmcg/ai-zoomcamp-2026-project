@@ -257,5 +257,14 @@
   "Unable to change status.": "Unable to change status.",
   "Unable to comment.": "Unable to comment.",
   "Unable to submit incidence.": "Unable to submit incidence.",
-  "Unable to create initiative.": "Unable to create initiative."
+  "Unable to create initiative.": "Unable to create initiative.",
+  "Attachments": "Attachments",
+  "No attachments.": "No attachments.",
+  "Attach files": "Attach files",
+  "Uploading…": "Uploading…",
+  "{{types}} up to {{limit}} each.": "{{types}} up to {{limit}} each.",
+  "{{name}} is larger than the {{limit}} limit.": "{{name}} is larger than the {{limit}} limit.",
+  "Unable to upload the file.": "Unable to upload the file.",
+  "Unable to remove the file.": "Unable to remove the file.",
+  "Unable to download the file.": "Unable to download the file."
 }

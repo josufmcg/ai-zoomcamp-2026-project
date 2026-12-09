@@ -100,9 +100,14 @@ rent, `ManagerAssignment` links a manager to the communities they manage, and
 back the billing, maintenance, and voting features.
 
 The models live in the `app/models/` package (`property`, `identity`,
-`billing`, `maintenance`, `governance`), grouped by bounded area; every name is
-re-exported from `app.models` so `from app.models import Bill` works as before.
-The same split applies to `app/schemas/`.
+`billing`, `files`, `maintenance`, `governance`), grouped by bounded area; every
+name is re-exported from `app.models` so `from app.models import Bill` works as
+before. The same split applies to `app/schemas/`.
+
+`StoredFile` (in `app/models/files.py`) holds the metadata for one object in the
+S3-compatible store, and `bill_files` is the many-to-many that attaches files to
+bills. The table is generic: another entity can add its own association table
+later and reuse the same rows and object keys.
 
 Apply the migrations to the configured database:
 
@@ -304,6 +309,51 @@ curl -s -X POST http://127.0.0.1:8000/bills \
   -d '{"unit_id": 7, "amount": "120.50", "description": "Monthly rent", "due_date": "2026-11-01"}'
 ```
 
+## Bill attachments
+
+A bill can carry several supporting files (an invoice PDF, a photo of a
+receipt), each up to **30 MB**. The bytes live in an S3-compatible object store
+(MinIO locally, S3 in production) and the metadata in the `files` table; the
+API proxies both directions, so the browser never talks to the store directly.
+
+| Method | Path | Roles | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/bills/{bill_id}/files` | manager, administrator | Attach one or more files (multipart `files`) to a managed bill |
+| `GET` | `/bills/{bill_id}/files` | any signed-in user (scoped) | List a bill's attachments |
+| `GET` | `/files/{file_id}` | any signed-in user (scoped) | Download a file (streamed, as an attachment) |
+| `DELETE` | `/files/{file_id}` | manager, administrator | Remove a file (row and object) |
+
+`BillRead` carries a `files` list, so a bill list or detail response is enough
+to render the download links. The object key is never exposed: the download
+goes through `GET /files/{file_id}`, which re-checks access. The download
+response sets `Content-Disposition` with an ASCII `filename` fallback plus an
+RFC 5987 `filename*` parameter, so a non-latin-1 name (`factura año.pdf`)
+downloads correctly instead of failing the header.
+
+**Uploads are atomic.** Every file in a request is validated and spooled before
+anything is stored; if any file exceeds the limit the whole request fails with
+**413** and nothing is stored. An unsupported content type fails with **415**,
+and the declared type must also match the file's leading bytes (PDF/JPEG/PNG/
+WebP), so a renamed executable cannot pose as a PDF. A storage failure returns
+**503** and rolls back the objects already written. The bucket is created
+lazily on first use, guarded by a lock and tolerant of a concurrent creator, so
+a hand-started MinIO needs no setup step.
+
+```bash
+# Attach two files to bill 7.
+curl -s -X POST http://127.0.0.1:8000/bills/7/files \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'files=@invoice.pdf;type=application/pdf' \
+  -F 'files=@receipt.png;type=image/png'
+
+# Download one back.
+curl -s -OJ http://127.0.0.1:8000/files/3 -H "Authorization: Bearer $TOKEN"
+```
+
+The local stack runs MinIO for this: the API is on `127.0.0.1:9000` and the
+console on `127.0.0.1:9001` (`efinges` / `efinges-minio`). See the
+configuration table below for the storage settings.
+
 ## Incidences and comments
 
 Residents report incidences against their own units; managers advance the
@@ -402,6 +452,15 @@ Settings are read from environment variables (or a `.env` file):
 | `CORS_ALLOW_ORIGINS` | `http://localhost:3000,http://127.0.0.1:3000` | Comma-separated browser origins allowed to call the API; empty disables the middleware |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | *(unset)* | OpenTelemetry OTLP endpoint; telemetry disabled when unset |
 | `OTEL_SERVICE_NAME` | `efinges-backend` | Service name reported to the observability pipeline |
+| `STORAGE_BACKEND` | `s3` | Object-store backend: `s3` (MinIO/S3) or `memory` (in-process, for tests) |
+| `S3_ENDPOINT_URL` | *(unset)* | S3-compatible endpoint, e.g. `http://minio:9000`; unset uses AWS default resolution |
+| `S3_REGION` | `us-east-1` | Signing region |
+| `S3_BUCKET` | `efinges-files` | Bucket holding every object (created lazily when missing) |
+| `S3_ACCESS_KEY_ID` | `efinges` | Object-store access key |
+| `S3_SECRET_ACCESS_KEY` | `efinges-minio` | Object-store secret key |
+| `S3_USE_PATH_STYLE` | `true` | Path-style addressing (required by MinIO) |
+| `FILE_MAX_SIZE_BYTES` | `31457280` (30 MiB) | Largest single file accepted |
+| `FILE_ALLOWED_CONTENT_TYPES` | `application/pdf,image/jpeg,image/png,image/webp` | Accepted upload content types (comma-separated) |
 
 The defaults are for local development only. Production must set a strong
 `SECRET_KEY` and a PostgreSQL `DATABASE_URL`.
