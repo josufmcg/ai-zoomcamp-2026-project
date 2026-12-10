@@ -994,3 +994,30 @@ format check passed, and the new migration applied, reverted, and re-applied
 cleanly with `alembic check` reporting no model drift. The frontend suite passed
 (213 tests across 26 files), ESLint passed, TypeScript checking passed, and the
 production Vite build passed using the installed frontend binaries directly.
+
+## Cascading community and building filter for unit pickers
+
+**Prompt.** "When selecting units in Resident assignation and bill creation, we
+directly filter the unit. I need to filter by community and block first. The
+problem is if we have about 30 communities, there could be a lot of units, so we
+would need a better filter."
+
+**Context.** `AGENTS.md`, the manager assignment and bill screens with their
+tests, the shared `Combobox`, the frontend property service and types, and the
+English/Spanish translation dictionaries.
+
+**Review.** Both creation forms loaded every unit in the manager's portfolio and
+offered them in one control. A new `frontend/src/pages/manager/UnitPicker.tsx`
+narrows the choice in three steps: a community select from `GET /communities`, a
+building select from `GET /buildings?community_id=…` (disabled until a community
+is chosen), and the existing unit combobox fed by `GET /units?building_id=…`, so
+the browser never holds the whole property tree. Changing the community clears
+the building and the unit, changing the building clears the unit, and the unit
+control stays disabled until a building is selected, so a stale unit can never
+be submitted. The backend already supported both query parameters, so no API
+change was needed and `openapi.yaml` is untouched. Five translation keys were
+added to both dictionaries.
+
+**Verification.** The focused manager tests passed (21 tests across 2 files),
+the full frontend suite passed (356 tests across 35 files), ESLint passed,
+TypeScript checking passed, and the production Vite build passed.

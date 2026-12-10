@@ -151,6 +151,8 @@ describe("AssignmentsSection", () => {
 
     await user.click(screen.getByLabelText("Resident"));
     await user.click(await screen.findByRole("option", { name: /Ana Alonso/ }));
+    await user.selectOptions(screen.getByLabelText("Community"), "1");
+    await user.selectOptions(screen.getByLabelText("Building"), "5");
     await user.click(screen.getByLabelText("Property"));
     await user.click(await screen.findByRole("option", { name: /A-101/ }));
     await user.selectOptions(screen.getByLabelText("Ownership"), "tenant");
@@ -182,15 +184,45 @@ describe("AssignmentsSection", () => {
     await waitFor(() => expect(residentSearches).toContain("alonso"));
   });
 
+  it("narrows the property choice by community and building", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi([]);
+    renderApp(makeSession("manager"), "/manager/assignments/new");
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Community")).toBeInTheDocument(),
+    );
+
+    // The unit search stays disabled until a building is chosen.
+    expect(screen.getByLabelText("Property")).toBeDisabled();
+
+    await user.selectOptions(screen.getByLabelText("Community"), "1");
+    await waitFor(() =>
+      expect(screen.getByLabelText("Building")).not.toBeDisabled(),
+    );
+    await user.selectOptions(screen.getByLabelText("Building"), "5");
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes("/units?building_id=5"),
+        ),
+      ).toBe(true),
+    );
+    expect(screen.getByLabelText("Property")).not.toBeDisabled();
+  });
+
   it("filters the property list in memory as the user types", async () => {
     const user = userEvent.setup();
     mockApi([]);
     renderApp(makeSession("manager"), "/manager/assignments/new");
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Property")).toHaveTextContent("Search properties"),
+      expect(screen.getByLabelText("Community")).toBeInTheDocument(),
     );
 
+    await user.selectOptions(screen.getByLabelText("Community"), "1");
+    await user.selectOptions(screen.getByLabelText("Building"), "5");
     await user.click(screen.getByLabelText("Property"));
     await user.type(screen.getByRole("combobox", { name: "Property" }), "zzz");
 

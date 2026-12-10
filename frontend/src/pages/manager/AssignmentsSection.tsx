@@ -13,6 +13,10 @@
  * ownership filters travel to `GET /assignments`; the community selector is
  * applied in memory by {@link ./assignmentFilter}, using the building list to
  * map each unit to its community.
+ *
+ * The creation form narrows the property choice with {@link ./UnitPicker}:
+ * community, then building, then a server-filtered unit search, so a firm with
+ * many communities never loads every unit at once.
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
@@ -29,7 +33,6 @@ import type {
   Building,
   Community,
   OwnershipType,
-  Unit,
 } from "../../types/property";
 import {
   applyAssignmentFilters,
@@ -38,6 +41,7 @@ import {
   type AssignmentFilters,
 } from "./assignmentFilter";
 import { ownershipLabel, unitTypeLabel } from "../format";
+import { UnitPicker } from "./UnitPicker";
 import {
   AsyncSection,
   Notice,
@@ -278,8 +282,6 @@ export function NewAssignmentSection({
     [residentQuery],
   );
   const residents = useAsync(loadResidents, [residentQuery]);
-  const loadUnits = useCallback(() => propertyApi.listUnits(), []);
-  const units = useAsync<Unit[]>(loadUnits);
 
   const [userId, setUserId] = useState("");
   const [unitId, setUnitId] = useState("");
@@ -297,16 +299,6 @@ export function NewAssignmentSection({
       })),
     [residents.data],
   );
-  const unitOptions = useMemo<ComboboxOption[]>(
-    () =>
-      (units.data ?? []).map((unit) => ({
-        value: String(unit.id),
-        label: unit.identifier,
-        hint: t(unitTypeLabel(unit.unit_type)),
-      })),
-    [units.data, t],
-  );
-
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) {
@@ -362,14 +354,7 @@ export function NewAssignmentSection({
           onQueryChange={setResidentQuery}
           loading={residents.loading}
         />
-        <Combobox
-          label="Property"
-          placeholder="Search properties…"
-          emptyMessage="No properties match your search."
-          options={unitOptions}
-          value={unitId}
-          onChange={setUnitId}
-        />
+        <UnitPicker value={unitId} onChange={setUnitId} />
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
           {t("Ownership")}
           <select
