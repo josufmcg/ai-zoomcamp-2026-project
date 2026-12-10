@@ -12,6 +12,8 @@ GRAFANA_PORT ?= 3001
 PROMETHEUS_PORT ?= 9090
 LOKI_PORT ?= 3100
 TEMPO_PORT ?= 3200
+MINIO_PORT ?= 9000
+MINIO_CONSOLE_PORT ?= 9001
 EFINGES_SUBNET ?= 10.215.25.0/24
 COMPOSE ?= docker compose
 # Forward explicit Make or shell overrides without masking Compose's .env file.
@@ -31,6 +33,15 @@ TRIVY ?= trivy
 # without touching seeded or local data. Point it at any PostgreSQL server you
 # control; the default matches the compose postgres on its published port.
 INTEGRATION_DATABASE_URL ?= postgresql+psycopg://efinges:efinges@127.0.0.1:$(POSTGRES_PORT)/efinges_test
+
+# Object storage the integration workflows use for bill attachments. It points
+# at the compose MinIO on its published port; the workflows that need it skip
+# with a clear message when S3_ENDPOINT_URL is unset, so `make integration`
+# still works without MinIO running.
+INTEGRATION_S3_ENDPOINT_URL ?= http://127.0.0.1:$(MINIO_PORT)
+INTEGRATION_S3_BUCKET ?= efinges-files-test
+INTEGRATION_S3_ACCESS_KEY_ID ?= efinges
+INTEGRATION_S3_SECRET_ACCESS_KEY ?= efinges-minio
 
 # Database the demo seed fills (backlog task 23). It defaults to the compose
 # postgres the running stack uses, so `make seed` populates the very database
@@ -97,14 +108,15 @@ openapi-check:
 
 ## Run the security scans and refresh the reports under security/ (needs trivy and the built images)
 security:
-	cd $(BACKEND_DIR) && uvx bandit --exit-zero -r app scripts alembic --exclude alembic/versions -f txt > ../$(SECURITY_DIR)/bandit-report.txt
+	cd $(BACKEND_DIR) && uvx bandit -q --exit-zero -r app scripts alembic --exclude alembic/versions -f txt > ../$(SECURITY_DIR)/bandit-report.txt
 	$(TRIVY) image --scanners vuln --format template --template '@$(SECURITY_DIR)/trivy-report.tpl' $(BACKEND_IMAGE) > $(SECURITY_DIR)/trivy-backend.txt
 	$(TRIVY) image --scanners vuln --format template --template '@$(SECURITY_DIR)/trivy-report.tpl' $(FRONTEND_IMAGE) > $(SECURITY_DIR)/trivy-frontend.txt
 
-## Build and start the full stack (backend, frontend, postgres, observability)
+## Build and start the full stack (backend, frontend, postgres, minio, observability)
 up:
 	BACKEND_PORT=$(BACKEND_PORT) FRONTEND_PORT=$(FRONTEND_PORT) $(COMPOSE_VITE_API_URL) POSTGRES_PORT=$(POSTGRES_PORT) \
 	GRAFANA_PORT=$(GRAFANA_PORT) PROMETHEUS_PORT=$(PROMETHEUS_PORT) LOKI_PORT=$(LOKI_PORT) TEMPO_PORT=$(TEMPO_PORT) \
+	MINIO_PORT=$(MINIO_PORT) MINIO_CONSOLE_PORT=$(MINIO_CONSOLE_PORT) \
 	EFINGES_SUBNET=$(EFINGES_SUBNET) $(COMPOSE) up --build -d --wait
 	@$(MAKE) --no-print-directory url
 
@@ -112,6 +124,7 @@ up:
 frontend-reload:
 	BACKEND_PORT=$(BACKEND_PORT) FRONTEND_PORT=$(FRONTEND_PORT) $(COMPOSE_VITE_API_URL) POSTGRES_PORT=$(POSTGRES_PORT) \
 	GRAFANA_PORT=$(GRAFANA_PORT) PROMETHEUS_PORT=$(PROMETHEUS_PORT) LOKI_PORT=$(LOKI_PORT) TEMPO_PORT=$(TEMPO_PORT) \
+	MINIO_PORT=$(MINIO_PORT) MINIO_CONSOLE_PORT=$(MINIO_CONSOLE_PORT) \
 	EFINGES_SUBNET=$(EFINGES_SUBNET) $(COMPOSE) up --build --force-recreate -d --wait --no-deps frontend
 
 ## Stop and remove the stack containers
@@ -132,6 +145,7 @@ url:
 	@echo "Loki:       http://127.0.0.1:$(LOKI_PORT)"
 	@echo "Tempo:      http://127.0.0.1:$(TEMPO_PORT)"
 	@echo "Postgres:   postgresql://efinges:efinges@127.0.0.1:$(POSTGRES_PORT)/efinges"
+	@echo "MinIO:      http://127.0.0.1:$(MINIO_CONSOLE_PORT) (efinges/efinges-minio)"
 
 backend-install:
 	cd $(BACKEND_DIR) && uv sync
@@ -143,7 +157,12 @@ backend-test:
 	cd $(BACKEND_DIR) && uv run pytest
 
 backend-test-integration:
-	cd $(BACKEND_DIR) && TEST_DATABASE_URL="$(INTEGRATION_DATABASE_URL)" uv run pytest tests/integration
+	cd $(BACKEND_DIR) && TEST_DATABASE_URL="$(INTEGRATION_DATABASE_URL)" \
+	S3_ENDPOINT_URL="$(INTEGRATION_S3_ENDPOINT_URL)" \
+	S3_BUCKET="$(INTEGRATION_S3_BUCKET)" \
+	S3_ACCESS_KEY_ID="$(INTEGRATION_S3_ACCESS_KEY_ID)" \
+	S3_SECRET_ACCESS_KEY="$(INTEGRATION_S3_SECRET_ACCESS_KEY)" \
+	uv run pytest tests/integration
 
 backend-migrate:
 	cd $(BACKEND_DIR) && uv run alembic upgrade head

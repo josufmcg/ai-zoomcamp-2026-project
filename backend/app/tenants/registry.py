@@ -108,8 +108,11 @@ class TenantRegistry:
         ]
 
     def _get_from_database(self, slug: str) -> TenantRecord | None:
-        assert self._session_factory is not None  # narrowed by the caller
-        with self._session_factory() as session:
+        session_factory = self._session_factory
+        if session_factory is None:
+            # ``get`` only routes here when a control database is configured.
+            raise RuntimeError("the registry has no control database session factory")
+        with session_factory() as session:
             tenant = session.scalar(select(Tenant).where(Tenant.slug == slug))
             return _to_record(tenant) if tenant is not None else None
 

@@ -8,6 +8,7 @@ The models are grouped by bounded area to keep each module readable:
   (backlog tasks 6 and 7).
 * :mod:`app.models.billing` - Bill, BillStatus, and the computed display status
   (backlog task 10).
+* :mod:`app.models.files` - StoredFile and the bill attachment relation.
 * :mod:`app.models.maintenance` - Incidence, Comment, and the lifecycle table
   (backlog task 11).
 * :mod:`app.models.governance` - Initiative, InitiativeOption, Vote (task 12).
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 from app.models.billing import Bill, BillDisplayStatus, BillStatus
 from app.models.columns import enum_column
+from app.models.files import StoredFile, bill_files
 from app.models.governance import Initiative, InitiativeOption, Vote
 from app.models.identity import OwnershipType, UnitAssignment, User, UserRole
 from app.models.maintenance import (
@@ -55,6 +57,7 @@ __all__ = [
     "InitiativeOption",
     "ManagerAssignment",
     "OwnershipType",
+    "StoredFile",
     "Tag",
     "Unit",
     "UnitAssignment",
@@ -62,6 +65,7 @@ __all__ = [
     "User",
     "UserRole",
     "Vote",
+    "bill_files",
     "building_tags",
     "enum_column",
     "unit_tags",

@@ -436,3 +436,91 @@ full schema; it is recorded in `docs/operations.md` (entry 5).
 (306 tests) and the frontend suite (162 tests); `ruff check`/`format --check`,
 `tsc --noEmit`, ESLint, and `vite build` all passed. Multi-tenancy is opt-in, so
 the existing single-tenant stack, tests, and CI stayed green throughout.
+
+## 12. Bill file attachments with S3-compatible storage
+
+**Prompt.** "I would like to add the capabilities to upload files for bills
+(More than one file, 30MB max per file). For this, I would like also to use a
+compatible S3 technology to test locally. In case I would need to use more files
+in other parts, I would also like to track it in database (files table, for
+example) to store the file data and metadata needed and create a relation m2m
+for bills. Help me to define this first. Ask me what you need and plan the
+modification divided in multiple steps. After creating the analysis, do not
+start automatically, I'll check every step and commit after it is validated."
+
+**Context.** `AGENTS.md`, `docs/specs.md`, `docs/architecture.md`,
+`docs/backlog.md`, `docker-compose.yml`, `Makefile`, `backend/app/config.py`,
+`backend/app/{access,main,dependencies}.py`, `backend/app/models/*`,
+`backend/app/routers/bills.py`, `backend/app/schemas/*`,
+`backend/alembic/env.py`, `backend/tests/{conftest,test_bills}.py`,
+`backend/tests/integration/conftest.py`, `frontend/src/services/apiClient.ts`,
+`frontend/src/pages/{manager,resident}/*`, and `.github/workflows/ci.yml`.
+
+**Result and review.** The model asked nine blocking questions before writing
+any code (S3 emulator, transfer mode, content-type policy, per-bill file cap,
+deduplication, tenant key layout, deletion semantics, frontend scope, and test
+strategy). The human accepted every recommended default: MinIO, backend-proxied
+transfers, a PDF/JPEG/PNG/WebP allowlist, no per-bill cap, SHA-256 stored but no
+deduplication, one bucket with a tenant prefix, hard delete, the full frontend
+UI, and a fake store for unit tests with real MinIO in integration. The work was
+then delivered as six reviewable steps:
+
+1. Storage abstraction (`StorageBackend` protocol, boto3 S3 backend, in-memory
+   test double) plus MinIO in the compose stack.
+2. `files` table and the `bill_files` association, with a hand-written Alembic
+   migration and the access rules in `access.py`.
+3. The four file endpoints (list, upload, download, delete) with atomic
+   validation, plus the re-exported `openapi.yaml`.
+4. The frontend API client (`formData` support, blob download) and the file
+   service.
+5. The shared `BillAttachments` component wired into the manager and resident
+   bill views.
+6. The integration workflow against real MinIO, CI wiring, and the security and
+   operations artifacts.
+
+**Correction.** The upstream `minio/minio` and `minio/mc` community images were
+withdrawn from Docker Hub mid-task, so the stack could not start. The compose
+file was repointed at `bitnamilegacy/minio:2025.7.23-debian-12-r5` (same server
+binary, different data path and an entrypoint that creates the bucket from
+`MINIO_DEFAULT_BUCKETS`), which let the `minio-init` container be dropped. The
+full diagnosis is recorded in `docs/operations.md` (entry 6). A second
+correction: the refreshed Trivy scan surfaced a Critical `certifi` finding
+reached transitively through `requests`, cleared by pinning
+`certifi>=2026.10.18`. A third: the regenerated reports were first written with
+PowerShell's `Out-File -Encoding utf8`, which prepends a UTF-8 BOM and broke the
+artifact tests; they are now written through `cmd` redirection, and the Bandit
+command gained `-q` so `uvx`'s progress line no longer lands in the report. The
+same pass replaced a narrowing `assert` in `app/tenants/registry.py` with an
+explicit `RuntimeError` guard, so the shipped application is genuinely free of
+Bandit findings instead of triaged as acceptable. A fourth: an independent
+review of the finished change found two real defects — a download of a file
+whose name contains non-latin-1 characters returned **500** (the header value
+could not be encoded), and concurrent first uploads could race in the lazy
+bucket creation and return a spurious **503**. Both are fixed (RFC 5987
+`filename*` with an ASCII fallback; a lock-guarded, idempotent bucket create)
+and covered by new tests.
+
+**Verification.** The backend unit suite (374 tests), the frontend suite (183
+tests), `ruff check`/`format --check`, ESLint, `tsc --noEmit`, and `vite build`
+all passed. The migration applies, downgrades, and re-applies with zero
+autogenerate drift. `make integration` passed all 17 workflows against the
+compose PostgreSQL and the real MinIO, including the four attachment tests, and
+the full `docker compose up --build --wait` stack came up healthy. `make
+security` refreshed the Bandit and Trivy reports, and the triage in
+`security/README.md` was updated to the new counts. The live stack round-tripped
+a PDF (matching SHA-256), returned **200** for a resident download and **403**
+for a resident upload, and downloaded a `factura año.pdf` attachment with the
+correct `Content-Disposition`.
+
+**CI follow-up.** The first GitHub Actions run exposed a startup race: the
+Bitnami MinIO image's bootstrap server answered `/minio/health/live` before
+bucket initialization completed, then shut down while the integration tests
+were beginning. CI now waits for the entrypoint's `MinIO setup finished` log
+marker before checking liveness, so it only accepts the final server.
+
+**Follow-up verification.** The same Bitnami image became live after this
+marker in a local startup check. The backend unit suite (374 tests), all 17
+integration workflows (including the four bill-file workflows), and Ruff check
+and format checks passed. The frontend portions of `make lint` and `make test`
+could not run because the environment's npm shim reported `shim integrity
+check failed`.

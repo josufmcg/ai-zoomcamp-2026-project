@@ -14,6 +14,7 @@ from decimal import Decimal
 from pydantic import BaseModel, Field
 
 from app.models import Bill, BillDisplayStatus, UnitType
+from app.schemas.files import FileRead
 
 
 class BillCreate(BaseModel):
@@ -32,7 +33,12 @@ class BillCreate(BaseModel):
 
 
 class BillRead(BaseModel):
-    """Public representation of a bill, with the computed display status."""
+    """Public representation of a bill, with the computed display status.
+
+    ``files`` carries the bill's attachments so a list or detail response is
+    enough to render the download links; it is always present and empty when
+    the bill has no attachments.
+    """
 
     id: int
     unit_id: int
@@ -43,6 +49,7 @@ class BillRead(BaseModel):
     issue_date: date
     due_date: date
     status: BillDisplayStatus
+    files: list[FileRead] = []
 
     @classmethod
     def from_bill(cls, bill: Bill, *, today: date) -> BillRead:
@@ -57,4 +64,5 @@ class BillRead(BaseModel):
             issue_date=bill.issue_date,
             due_date=bill.due_date,
             status=bill.display_status(today),
+            files=[FileRead.from_file(row) for row in bill.files],
         )

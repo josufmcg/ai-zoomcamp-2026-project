@@ -97,14 +97,53 @@ jobs:
         working-directory: backend
         run: uv run pytest
 
+      # The attachment workflow (bill file uploads) needs a real S3-compatible
+      # service, so start MinIO on the runner. The workflow skips when
+      # S3_ENDPOINT_URL is unset, so this step is what makes it actually run in
+      # CI rather than silently pass. The upstream `minio/minio` community
+      # images were withdrawn from Docker Hub, so this uses the Bitnami legacy
+      # build of the same server; MINIO_DEFAULT_BUCKETS creates the bucket.
+      - name: Start MinIO for the attachment workflow
+        run: |
+          docker run --detach --name ci-minio \
+            --publish 9000:9000 \
+            --env MINIO_ROOT_USER=efinges \
+            --env MINIO_ROOT_PASSWORD=efinges-minio \
+            --env MINIO_DEFAULT_BUCKETS=efinges-files-test \
+            bitnamilegacy/minio:2025.7.23-debian-12-r5
+          for attempt in $(seq 1 60); do
+            # The Bitnami entrypoint briefly starts MinIO to create default
+            # buckets, then stops it before starting the final server. Do not
+            # accept that bootstrap server as ready.
+            if docker logs ci-minio 2>&1 | grep -q "MinIO setup finished"; then
+              if curl --fail --silent http://127.0.0.1:9000/minio/health/live > /dev/null; then
+                echo "MinIO is ready"
+                exit 0
+              fi
+            fi
+            sleep 2
+          done
+          echo "MinIO did not become ready" >&2
+          docker logs ci-minio
+          exit 1
+
       - name: Run integration workflows
         working-directory: backend
-        # Point the integration suite at the PostgreSQL service container above.
-        # The suite wipes the application tables between tests, which is safe
-        # here because this database exists only for the job.
+        # Point the integration suite at the PostgreSQL service container above
+        # and at the MinIO container started in the previous step. The suite
+        # wipes the application tables between tests, which is safe here because
+        # this database exists only for the job.
         env:
           TEST_DATABASE_URL: postgresql+psycopg://efinges:efinges@127.0.0.1:5432/efinges_test
+          S3_ENDPOINT_URL: http://127.0.0.1:9000
+          S3_BUCKET: efinges-files-test
+          S3_ACCESS_KEY_ID: efinges
+          S3_SECRET_ACCESS_KEY: efinges-minio
         run: uv run pytest tests/integration
+
+      - name: Show the MinIO logs on failure
+        if: failure()
+        run: docker logs ci-minio
 
   frontend:
     name: frontend
@@ -233,6 +272,34 @@ jobs:
           curl --fail --silent --show-error \
             --header "Authorization: Bearer ${token}" \
             http://127.0.0.1:8000/bills > /dev/null
+
+      # Prove the deployed backend really talks to MinIO: attach a file to a
+      # seeded bill, download it back, and compare the bytes. This is the only
+      # check that exercises the object store through the live stack.
+      - name: Attach a file to a bill and download it back
+        run: |
+          token="$(curl --fail --silent --show-error \
+            --request POST http://127.0.0.1:8000/auth/token \
+            --header 'Content-Type: application/x-www-form-urlencoded' \
+            --data-urlencode 'username=manager@efinges.demo' \
+            --data-urlencode 'password=efinges-demo-123' \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)["access_token"])')"
+          bill_id="$(curl --fail --silent --show-error \
+            --header "Authorization: Bearer ${token}" \
+            http://127.0.0.1:8000/bills \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
+          printf '%%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n%%%%EOF\n' > /tmp/ci-invoice.pdf
+          file_id="$(curl --fail --silent --show-error \
+            --request POST "http://127.0.0.1:8000/bills/${bill_id}/files" \
+            --header "Authorization: Bearer ${token}" \
+            --form "files=@/tmp/ci-invoice.pdf;type=application/pdf" \
+            | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')"
+          curl --fail --silent --show-error \
+            --header "Authorization: Bearer ${token}" \
+            "http://127.0.0.1:8000/files/${file_id}" \
+            --output /tmp/ci-downloaded.pdf
+          cmp /tmp/ci-invoice.pdf /tmp/ci-downloaded.pdf
+          echo "attachment round-tripped through MinIO"
 
       - name: Show the container logs on failure
         if: failure()

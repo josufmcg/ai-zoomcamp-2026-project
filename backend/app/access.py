@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from app.models import (
     Building,
     ManagerAssignment,
+    StoredFile,
     Unit,
     UnitAssignment,
     User,
@@ -126,3 +127,34 @@ def can_comment_on_unit(session: Session, user: User, unit: Unit) -> bool:
     rather than reusing a helper whose name suggests read-only.
     """
     return can_read_unit(session, user, unit)
+
+
+def can_read_file(session: Session, user: User, stored_file: StoredFile) -> bool:
+    """Return True when ``user`` may download ``stored_file``.
+
+    A file is readable when the user can read at least one bill it is attached
+    to, so a resident reaches the attachments of their own units' bills and a
+    manager reaches those of the communities they manage. An unattached file
+    (one whose bill was deleted, or one uploaded before it was linked) is
+    readable only by the person who uploaded it, so it never becomes public.
+    """
+    if is_administrator(user):
+        return True
+    if not stored_file.bills:
+        return stored_file.uploaded_by_id == user.id
+    return any(can_read_unit(session, user, bill.unit) for bill in stored_file.bills)
+
+
+def can_delete_file(session: Session, user: User, stored_file: StoredFile) -> bool:
+    """Return True when ``user`` may remove ``stored_file``.
+
+    Administrators may remove anything. A manager may remove a file attached to
+    a bill in a community they manage. The uploader may remove their own
+    unattached file, so a failed or abandoned upload can be cleaned up without
+    administrator involvement.
+    """
+    if is_administrator(user):
+        return True
+    if not stored_file.bills:
+        return stored_file.uploaded_by_id == user.id
+    return any(can_write_unit(session, user, bill.unit) for bill in stored_file.bills)

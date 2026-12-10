@@ -20,7 +20,8 @@ All components run locally via **Docker Compose** to guarantee environment parit
 | **Frontend** | React (Vite) + TypeScript + Tailwind CSS | Component-driven, highly maintainable, strong typing, rapid UI development with clean utility styling. | 
 | **Backend** | Python (FastAPI) | Automatically generates an **OpenAPI specification**, supports asynchronous requests, and ensures strict data validation via Pydantic. | 
 | **Database** | PostgreSQL (runtime) / SQLite (unit tests) | Relational data integrity required for complex property hierarchies (Communities -> Buildings -> Units -> Residents) and tagging relations. | 
-| **Containerization** | Docker & Docker Compose | Orchestrates frontend, backend, database, and observability services into a single local execution environment. | 
+| **Object storage** | S3-compatible (MinIO locally, AWS S3 in production) | Bill attachments (invoices, receipts, photos) are stored as objects, not database blobs. The API proxies uploads and downloads, so the browser never talks to the store directly and the 30 MB per-file limit is enforced server-side. |
+| **Containerization** | Docker & Docker Compose | Orchestrates frontend, backend, database, object storage, and observability services into a single local execution environment. | 
 | **Observability** | OTel Collector, Prometheus, Loki, Tempo, Grafana | Traces, metrics, and logs exported over OTLP from the backend; collected once and fanned out to three storage backends and a provisioned dashboard. |
 | **Testing** | Pytest (backend unit + integration) & Vitest + React Testing Library (frontend) | Unit tests run on in-memory SQLite; the three key workflows run against a dedicated PostgreSQL; the frontend tests cover components and pure logic. |
 | **Linting** | Ruff (backend) & ESLint 9 flat config (frontend) | One fast formatter + linter per language, run identically locally (`make lint`) and in CI. |
@@ -41,6 +42,47 @@ All components run locally via **Docker Compose** to guarantee environment parit
 ### 3.3 Database Integration
 * **ORM:** SQLAlchemy with Alembic for database migrations.
 * **Environments:** Supports environment-based configuration separating local development from testing databases.
+
+### 3.3b Object Storage (bill attachments)
+
+Uploaded files are kept in an **S3-compatible object store**, never in the
+database: the `files` table holds the metadata (object key, original filename,
+content type, size, SHA-256 checksum) and the store holds the bytes.
+
+* **Backend abstraction** (`backend/app/storage/`): a small `StorageBackend`
+  protocol (`put`, `open`, `delete`, `ensure_ready`) with an S3 implementation
+  (`s3.py`, boto3, path-style addressing) and an in-process implementation
+  (`memory.py`) the unit suite uses, so tests need no network or container.
+  `build_storage(settings)` selects one from `STORAGE_BACKEND`.
+* **Object keys** (`build_storage_key`): `tenants/<slug>/bills/<bill_id>/<uuid><ext>`.
+  The tenant slug is the first segment, so one bucket serves every tenant and a
+  per-tenant lifecycle rule is a prefix operation. The random UUID is what makes
+  the key unique; the original filename is metadata only and never a path
+  segment, so a crafted name cannot escape the prefix.
+* **Transfer path:** the browser uploads multipart to the API and the API
+  streams to the store; downloads stream back through `GET /files/{id}`. MinIO
+  stays on the internal compose network, and the 30 MB per-file limit is
+  enforced while reading the body, not from a `Content-Length` header. The
+  download sets `Content-Disposition` with an ASCII `filename` fallback plus an
+  RFC 5987 `filename*` parameter, so a non-latin-1 name (`factura año.pdf`)
+  cannot break the header.
+* **Validation:** the declared content type must be on the allowlist *and* the
+  leading bytes must match the format (PDF/JPEG/PNG/WebP), so a renamed
+  executable cannot pose as a PDF. The stored content type is the sniffed one.
+* **Atomicity:** every file in a request is validated and spooled before
+  anything is stored; one oversized or unsupported file fails the whole request
+  and stores nothing. A storage failure rolls back the objects already written.
+* **Local service:** the compose stack runs `minio` (API on `127.0.0.1:9000`,
+  console on `127.0.0.1:9001`). The upstream `minio/minio` community images
+  were withdrawn from Docker Hub, so the stack pins the Bitnami legacy build of
+  the same server, whose entrypoint creates the bucket named in
+  `MINIO_DEFAULT_BUCKETS`. The backend also creates the bucket lazily, so a
+  hand-started MinIO needs no setup; the creation is lock-guarded and treats
+  `BucketAlreadyOwnedByYou` as success, so concurrent first uploads cannot race
+  into a spurious 503.
+* **Configuration:** `STORAGE_BACKEND`, `S3_ENDPOINT_URL`, `S3_BUCKET`,
+  `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_USE_PATH_STYLE`,
+  `FILE_MAX_SIZE_BYTES`, `FILE_ALLOWED_CONTENT_TYPES`.
 
 ### 3.4 Containerization & Local Deployment (`docker-compose.yml`)
 The full system runs via Docker Compose, including the application services and the complete monitoring pipeline:

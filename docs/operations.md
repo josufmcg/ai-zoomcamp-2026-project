@@ -188,6 +188,56 @@ databases created the full 16-table schema in **each** database (checked via
 `sqlite_master`), and the normal `alembic upgrade head` still reads
 `DATABASE_URL` as before.
 
+## 6. The MinIO image disappeared from Docker Hub
+
+**Symptom.** `docker compose up` failed while pulling the object store:
+
+```
+Error response from daemon: pull access denied for minio/minio,
+repository does not exist or may require 'docker login'
+```
+
+The same happened for `minio/mc`. Nothing in the repository had changed.
+
+**Evidence.**
+
+```bash
+$ docker pull minio/minio:RELEASE.2025-10-15T17-29-55Z
+Error response from daemon: pull access denied for minio/minio ...
+$ docker pull quay.io/minio/minio
+Error response from daemon: unauthorized
+$ docker pull alpine            # control: Docker Hub itself is fine
+... Pulled
+```
+
+**Root cause.** MinIO withdrew its community container images. The project
+README now states the repository is no longer maintained and that the community
+edition is distributed as source code only, with no pre-compiled binaries, so
+`minio/minio` and `minio/mc` no longer exist on Docker Hub and the Quay mirror
+rejects anonymous pulls. This is an upstream distribution change, not a local
+misconfiguration.
+
+**Fix.** Pin a maintained build of the same server. The compose stack now uses
+`bitnamilegacy/minio:2025.7.23-debian-12-r5`, which runs the identical MinIO
+binary. Two details differ from the upstream image and both are handled in
+`docker-compose.yml`:
+
+- The data directory is `/bitnami/minio/data`, not `/data`, so the volume mount
+  moved with it.
+- The Bitnami entrypoint creates the bucket named in `MINIO_DEFAULT_BUCKETS`
+  during startup, which replaces the separate `minio-init` `mc` container the
+  upstream image needed. The `minio-init` service was removed.
+
+The health check (`mc ready local`) still works because the Bitnami image ships
+`mc` and configures a `local` alias during setup.
+
+**Verification.** `docker compose up -d postgres minio` brought both services up
+`healthy`; `mc ls local` inside the container listed the auto-created
+`efinges-files` bucket; a boto3 round-trip (`put_object` → `get_object` →
+`delete_object`) against `127.0.0.1:9000` succeeded; and `make integration`
+passed all 17 workflows, including the four bill-attachment tests that write to
+and read from the real store.
+
 ## General debugging checklist
 
 1. `docker compose ps` — is every service `Up`, and which ones are `healthy`?

@@ -9,6 +9,7 @@
  */
 
 import type { UnitType } from "./property";
+import type { StoredFile } from "./files";
 
 /** The status a client sees: the stored status, or `overdue` (backend `BillDisplayStatus`). */
 export type BillDisplayStatus = "pending" | "paid" | "overdue";
@@ -34,6 +35,8 @@ export interface Bill {
   /** ISO date `YYYY-MM-DD`. */
   due_date: string;
   status: BillDisplayStatus;
+  /** Attachments (invoices, receipts). Always present, empty when none. */
+  files: StoredFile[];
 }
 
 /** Narrow an unknown value to a {@link BillDisplayStatus}. */

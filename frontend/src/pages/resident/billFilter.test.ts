@@ -27,6 +27,7 @@ function makeBill(
     issue_date: overrides.issue_date ?? "2026-01-01",
     due_date: overrides.due_date ?? "2026-02-01",
     status,
+    files: overrides.files ?? [],
   };
 }
 

@@ -75,6 +75,37 @@ def test_the_contract_exposes_overdue_as_a_computed_status() -> None:
     }
 
 
+def test_the_contract_documents_bill_attachments() -> None:
+    """The file endpoints and the ``FileRead`` schema are part of the contract."""
+    contract = _contract()
+    paths = contract["paths"]
+
+    assert "/bills/{bill_id}/files" in paths
+    assert "/files/{file_id}" in paths
+    assert set(paths["/bills/{bill_id}/files"]) == {"get", "post"}
+    assert set(paths["/files/{file_id}"]) == {"get", "delete"}
+
+    # The upload is multipart, so the contract must say so.
+    upload = paths["/bills/{bill_id}/files"]["post"]
+    assert "multipart/form-data" in upload["requestBody"]["content"]
+
+    # ``BillRead`` carries the attachments, and ``FileRead`` never exposes the
+    # object-store key: the download goes through the API, which re-checks
+    # access.
+    schemas = contract["components"]["schemas"]
+    assert "files" in schemas["BillRead"]["properties"]
+    assert "storage_key" not in schemas["FileRead"]["properties"]
+    assert set(schemas["FileRead"]["properties"]) == {
+        "id",
+        "original_filename",
+        "content_type",
+        "size_bytes",
+        "checksum_sha256",
+        "uploaded_by_id",
+        "created_at",
+    }
+
+
 def test_exporting_is_deterministic() -> None:
     app = create_app()
     first = render_yaml(build_schema(app))

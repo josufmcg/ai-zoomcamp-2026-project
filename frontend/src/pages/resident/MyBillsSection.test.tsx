@@ -24,6 +24,17 @@ const BILLS = [
     issue_date: "2026-01-01",
     due_date: "2026-02-01",
     status: "pending",
+    files: [
+      {
+        id: 5,
+        original_filename: "invoice.pdf",
+        content_type: "application/pdf",
+        size_bytes: 2048,
+        checksum_sha256: "a".repeat(64),
+        uploaded_by_id: 1,
+        created_at: "2026-01-02T10:00:00Z",
+      },
+    ],
   },
   {
     id: 2,
@@ -35,6 +46,7 @@ const BILLS = [
     issue_date: "2026-01-01",
     due_date: "2026-01-05",
     status: "overdue",
+    files: [],
   },
   {
     id: 3,
@@ -46,6 +58,7 @@ const BILLS = [
     issue_date: "2026-01-01",
     due_date: "2026-02-01",
     status: "paid",
+    files: [],
   },
 ];
 
@@ -124,5 +137,65 @@ describe("MyBillsSection", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Unauthorized"),
     );
+  });
+
+  it("offers a download link for each attachment", async () => {
+    mockBills();
+    renderWithProviders(<MyBillsSection />, makeSession("resident"), "/resident");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("attachment-download-5")).toHaveTextContent(
+        "invoice.pdf",
+      ),
+    );
+    expect(screen.getByTestId("attachment-5")).toHaveTextContent("2.0 KB");
+  });
+
+  it("does not offer upload or remove to a resident", async () => {
+    mockBills();
+    renderWithProviders(<MyBillsSection />, makeSession("resident"), "/resident");
+
+    await waitFor(() => expect(screen.getByTestId("bill-1")).toBeInTheDocument());
+
+    expect(screen.queryByTestId("attachment-input-1")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("attachment-remove-5")).not.toBeInTheDocument();
+    expect(screen.getByTestId("attachments-empty-2")).toBeInTheDocument();
+  });
+
+  it("downloads an attachment through the API", async () => {
+    const user = userEvent.setup();
+    const blob = new Blob(["pdf"], { type: "application/pdf" });
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.includes("/files/5")) {
+          return {
+            ok: true,
+            status: 200,
+            blob: async () => blob,
+          } as unknown as Response;
+        }
+        if (url.includes("/bills")) {
+          return jsonResponse(BILLS);
+        }
+        throw new Error(`Unexpected request to ${url}`);
+      });
+    const createObjectURL = vi.fn(() => "blob:mock");
+    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+
+    renderWithProviders(<MyBillsSection />, makeSession("resident"), "/resident");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("attachment-download-5")).toBeInTheDocument(),
+    );
+    await user.click(screen.getByTestId("attachment-download-5"));
+
+    await waitFor(() => expect(createObjectURL).toHaveBeenCalledWith(blob));
+    expect(
+      fetchMock.mock.calls.some(([input]) => String(input).includes("/files/5")),
+    ).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

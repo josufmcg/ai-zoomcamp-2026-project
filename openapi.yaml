@@ -99,7 +99,14 @@ components:
       title: BillDisplayStatus
       type: string
     BillRead:
-      description: Public representation of a bill, with the computed display status.
+      description: 'Public representation of a bill, with the computed display status.
+
+
+        ``files`` carries the bill''s attachments so a list or detail response is
+
+        enough to render the download links; it is always present and empty when
+
+        the bill has no attachments.'
       properties:
         amount:
           title: Amount
@@ -111,6 +118,12 @@ components:
           format: date
           title: Due Date
           type: string
+        files:
+          default: []
+          items:
+            $ref: '#/components/schemas/FileRead'
+          title: Files
+          type: array
         id:
           title: Id
           type: integer
@@ -174,6 +187,19 @@ components:
       - username
       - password
       title: Body_login_auth_token_post
+      type: object
+    Body_upload_bill_files_bills__bill_id__files_post:
+      properties:
+        files:
+          description: One or more files to attach
+          items:
+            contentMediaType: application/octet-stream
+            type: string
+          title: Files
+          type: array
+      required:
+      - files
+      title: Body_upload_bill_files_bills__bill_id__files_post
       type: object
     BuildingCreate:
       description: 'Request body for ``POST /buildings`` (administrators only).
@@ -357,6 +383,41 @@ components:
       - unit_identifier
       - unit_type
       title: EligibleUnitRead
+      type: object
+    FileRead:
+      description: Public representation of one stored file.
+      properties:
+        checksum_sha256:
+          title: Checksum Sha256
+          type: string
+        content_type:
+          title: Content Type
+          type: string
+        created_at:
+          format: date-time
+          title: Created At
+          type: string
+        id:
+          title: Id
+          type: integer
+        original_filename:
+          title: Original Filename
+          type: string
+        size_bytes:
+          title: Size Bytes
+          type: integer
+        uploaded_by_id:
+          title: Uploaded By Id
+          type: integer
+      required:
+      - id
+      - original_filename
+      - content_type
+      - size_bytes
+      - checksum_sha256
+      - uploaded_by_id
+      - created_at
+      title: FileRead
       type: object
     HTTPValidationError:
       properties:
@@ -1339,6 +1400,80 @@ paths:
       summary: Read Bill
       tags:
       - bills
+  /bills/{bill_id}/files:
+    get:
+      description: List the attachments of a bill the caller may read.
+      operationId: list_bill_files_bills__bill_id__files_get
+      parameters:
+      - in: path
+        name: bill_id
+        required: true
+        schema:
+          title: Bill Id
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/FileRead'
+                title: Response List Bill Files Bills  Bill Id  Files Get
+                type: array
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - OAuth2PasswordBearer: []
+      summary: List Bill Files
+      tags:
+      - files
+    post:
+      description: 'Attach one or more files to a bill the caller manages.
+
+
+        Every file is validated and spooled before anything is stored, so a request
+
+        that contains an oversized or unsupported file stores nothing at all.'
+      operationId: upload_bill_files_bills__bill_id__files_post
+      parameters:
+      - in: path
+        name: bill_id
+        required: true
+        schema:
+          title: Bill Id
+          type: integer
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Body_upload_bill_files_bills__bill_id__files_post'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: '#/components/schemas/FileRead'
+                title: Response Upload Bill Files Bills  Bill Id  Files Post
+                type: array
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - OAuth2PasswordBearer: []
+      summary: Upload Bill Files
+      tags:
+      - files
   /bills/{bill_id}/pay:
     post:
       description: 'Mark a bill paid. Manager action; the stored status becomes ``paid``.
@@ -1654,6 +1789,74 @@ paths:
       summary: Update Community
       tags:
       - properties
+  /files/{file_id}:
+    delete:
+      description: 'Remove a file: the row and the object are both deleted.
+
+
+        The row is removed first and committed, then the object is deleted. If the
+
+        object delete fails the row is already gone, which is the safer order: a
+
+        stray object is invisible to the API, whereas a row pointing at a missing
+
+        object would break every download.'
+      operationId: delete_file_files__file_id__delete
+      parameters:
+      - in: path
+        name: file_id
+        required: true
+        schema:
+          title: File Id
+          type: integer
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - OAuth2PasswordBearer: []
+      summary: Delete File
+      tags:
+      - files
+    get:
+      description: 'Stream a stored file back as a download.
+
+
+        The object is streamed rather than buffered, so a large attachment does not
+
+        have to fit in memory. The filename is sanitized before it goes into the
+
+        ``Content-Disposition`` header, so a crafted name cannot inject a header.'
+      operationId: download_file_files__file_id__get
+      parameters:
+      - in: path
+        name: file_id
+        required: true
+        schema:
+          title: File Id
+          type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {}
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security:
+      - OAuth2PasswordBearer: []
+      summary: Download File
+      tags:
+      - files
   /healthz:
     get:
       description: Liveness probe used by Docker health checks and smoke tests.

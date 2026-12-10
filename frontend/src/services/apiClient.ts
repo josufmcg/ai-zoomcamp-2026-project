@@ -62,6 +62,14 @@ export interface RequestOptions {
    * with `body`.
    */
   form?: Record<string, string>;
+  /**
+   * Multipart body, used for file uploads (`POST /bills/{id}/files`).
+   *
+   * The client deliberately does **not** set `Content-Type`: the browser must
+   * write it so the multipart boundary matches the body. It cannot be combined
+   * with `body` or `form`.
+   */
+  formData?: FormData;
   /** Extra headers merged over the defaults. */
   headers?: Record<string, string>;
   /** Query string parameters; `undefined` values are skipped. */
@@ -184,14 +192,20 @@ export async function apiFetch<T = unknown>(
     method = "GET",
     body,
     form,
+    formData,
     headers = {},
     query,
     skipAuth = false,
     signal,
   } = options;
 
-  if (body !== undefined && form !== undefined) {
-    throw new Error("Pass either `body` or `form` to apiFetch, never both.");
+  const bodySources = [body, form, formData].filter(
+    (value) => value !== undefined,
+  );
+  if (bodySources.length > 1) {
+    throw new Error(
+      "Pass only one of `body`, `form`, or `formData` to apiFetch.",
+    );
   }
 
   const url = `${resolveApiBaseUrl()}${path}${buildQueryString(query)}`;
@@ -207,7 +221,10 @@ export async function apiFetch<T = unknown>(
   }
 
   let requestBody: BodyInit | undefined;
-  if (form !== undefined) {
+  if (formData !== undefined) {
+    // No Content-Type: the browser sets it with the multipart boundary.
+    requestBody = formData;
+  } else if (form !== undefined) {
     requestHeaders["Content-Type"] = "application/x-www-form-urlencoded";
     requestBody = new URLSearchParams(form).toString();
   } else if (body !== undefined && body !== null) {
@@ -255,5 +272,49 @@ export const api = {
   delete: <T = unknown>(path: string, options?: RequestOptions) =>
     apiFetch<T>(path, { ...options, method: "DELETE" }),
 };
+
+/**
+ * Perform an API request and return the raw response body as a `Blob`.
+ *
+ * Used for file downloads (`GET /files/{id}`), which return bytes rather than
+ * JSON. Errors are normalized the same way as {@link apiFetch}, so a 404 or a
+ * 503 surfaces as an {@link ApiError} with the server's message.
+ */
+export async function apiFetchBlob(
+  path: string,
+  options: RequestOptions = {},
+): Promise<Blob> {
+  const { method = "GET", headers = {}, query, skipAuth = false, signal } = options;
+
+  const url = `${resolveApiBaseUrl()}${path}${buildQueryString(query)}`;
+  const requestHeaders: Record<string, string> = { ...headers };
+
+  const token = skipAuth ? null : getToken();
+  if (token) {
+    requestHeaders.Authorization = `Bearer ${token}`;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, { method, headers: requestHeaders, signal });
+  } catch (cause) {
+    const message =
+      cause instanceof Error ? cause.message : "Network request failed";
+    throw new ApiError(message, 0, null);
+  }
+
+  if (!response.ok) {
+    // Error bodies are JSON even on the download endpoint, so reuse the same
+    // message extraction as the JSON path.
+    const payload = await parseBody(response);
+    throw new ApiError(
+      extractErrorMessage(response.status, payload),
+      response.status,
+      payload,
+    );
+  }
+
+  return response.blob();
+}
 
 export default api;

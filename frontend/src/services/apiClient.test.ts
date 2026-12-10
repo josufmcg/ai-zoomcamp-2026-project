@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   api,
   apiFetch,
+  apiFetchBlob,
   ApiError,
   API_BASE_URL,
   clearToken,
@@ -161,10 +162,73 @@ describe("apiClient", () => {
 
     await expect(
       apiFetch("/auth/token", { method: "POST", body: {}, form: { a: "b" } }),
-    ).rejects.toThrow(/either `body` or `form`/);
+    ).rejects.toThrow(/only one of `body`, `form`, or `formData`/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+  it("sends multipart form data without setting a content type", async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(jsonResponse([]));
+    const formData = new FormData();
+    formData.append("files", new Blob(["x"]), "invoice.pdf");
+
+    await apiFetch("/bills/1/files", { method: "POST", formData });
+
+    const init = fetchMock.mock.calls[0][1];
+    const headers = init?.headers as Record<string, string>;
+    // The browser must write the multipart boundary, so the client must not set
+    // Content-Type itself.
+    expect(headers["Content-Type"]).toBeUndefined();
+    expect(init?.body).toBe(formData);
+  });
+
+  it("rejects a request that mixes formData with a JSON body", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch");
+
+    await expect(
+      apiFetch("/bills/1/files", { method: "POST", body: {}, formData: new FormData() }),
+    ).rejects.toThrow(/only one of `body`, `form`, or `formData`/);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("returns a Blob from apiFetchBlob", async () => {
+    const blob = new Blob(["pdf-bytes"], { type: "application/pdf" });
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      blob: async () => blob,
+    } as unknown as Response);
+
+    const result = await apiFetchBlob("/files/3");
+
+    expect(result).toBe(blob);
+  });
+
+  it("normalizes a failed download into an ApiError", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      jsonResponse({ detail: "File not found" }, { status: 404 }),
+    );
+
+    await expect(apiFetchBlob("/files/3")).rejects.toMatchObject({
+      status: 404,
+      message: "File not found",
+    });
+  });
+
+  it("attaches the Bearer token to a download", async () => {
+    setToken("test-jwt");
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      blob: async () => new Blob(["x"]),
+    } as unknown as Response);
+
+    await apiFetchBlob("/files/3");
+
+    const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
+    expect(headers.Authorization).toBe("Bearer test-jwt");
+  });
 
   it("builds a query string and skips empty values", async () => {
     const fetchMock = vi

@@ -257,5 +257,14 @@
   "Unable to change status.": "No se pudo cambiar el estado.",
   "Unable to comment.": "No se pudo enviar el comentario.",
   "Unable to submit incidence.": "No se pudo enviar la incidencia.",
-  "Unable to create initiative.": "No se pudo crear la iniciativa."
+  "Unable to create initiative.": "No se pudo crear la iniciativa.",
+  "Attachments": "Adjuntos",
+  "No attachments.": "Sin adjuntos.",
+  "Attach files": "Adjuntar archivos",
+  "Uploading…": "Subiendo…",
+  "{{types}} up to {{limit}} each.": "{{types}} de hasta {{limit}} cada uno.",
+  "{{name}} is larger than the {{limit}} limit.": "{{name}} supera el límite de {{limit}}.",
+  "Unable to upload the file.": "No se pudo subir el archivo.",
+  "Unable to remove the file.": "No se pudo eliminar el archivo.",
+  "Unable to download the file.": "No se pudo descargar el archivo."
 }

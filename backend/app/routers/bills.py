@@ -39,9 +39,11 @@ ManagerUser = Annotated[User, Depends(require_role(UserRole.MANAGER, UserRole.AD
 
 
 def _load_bill(session: Session, bill_id: int) -> Bill:
-    """Return one bill by id, with its unit loaded, or raise 404."""
+    """Return one bill by id, with its unit and attachments loaded, or raise 404."""
     bill = session.scalars(
-        select(Bill).where(Bill.id == bill_id).options(selectinload(Bill.unit))
+        select(Bill)
+        .where(Bill.id == bill_id)
+        .options(selectinload(Bill.unit), selectinload(Bill.files))
     ).one_or_none()
     if bill is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Bill not found")
@@ -70,7 +72,9 @@ def list_bills(
     due date without changing anything in the database.
     """
     today = date.today()
-    statement = select(Bill).options(selectinload(Bill.unit)).order_by(Bill.id)
+    statement = (
+        select(Bill).options(selectinload(Bill.unit), selectinload(Bill.files)).order_by(Bill.id)
+    )
 
     if user.role is UserRole.RESIDENT:
         # ``Bill.unit.has(...)`` correlates ``units`` with ``bills``; writing

@@ -45,20 +45,24 @@ from app.models import (
     Initiative,
     InitiativeOption,
     ManagerAssignment,
+    StoredFile,
     Tag,
     Unit,
     UnitAssignment,
     User,
     UserRole,
     Vote,
+    bill_files,
     building_tags,
     unit_tags,
 )
 from app.security import hash_password
+from app.storage import StorageBackend, StorageError
 from tests.integration.helpers import PASSWORD, Account
 
 # Children before parents; the tag association tables reference buildings and
-# units, so they are cleared first.
+# units, so they are cleared first, and the bill/file association goes before
+# both of the tables it joins.
 WIPE_ORDER = (
     building_tags,
     unit_tags,
@@ -67,6 +71,8 @@ WIPE_ORDER = (
     Initiative,
     Comment,
     Incidence,
+    bill_files,
+    StoredFile,
     Bill,
     UnitAssignment,
     ManagerAssignment,
@@ -135,6 +141,62 @@ def db_session(integration_app: FastAPI) -> Iterator[Session]:
         yield session
     finally:
         session.close()
+
+
+@pytest.fixture(scope="session")
+def integration_storage(integration_app: FastAPI) -> StorageBackend:
+    """The object store the attachment workflow runs against.
+
+    The workflow needs a *real* S3-compatible service, so it skips with a clear
+    message when ``S3_ENDPOINT_URL`` is unset. That keeps the default
+    ``make integration`` (PostgreSQL only) working while CI and a developer with
+    the compose MinIO running exercise the real storage path.
+
+    The backend is the one the application itself uses, so the workflow asserts
+    against the very store the endpoints wrote to.
+    """
+    settings: Settings = integration_app.state.settings
+    if not settings.s3_endpoint_url:
+        pytest.skip(
+            "S3_ENDPOINT_URL is not set; start MinIO (make up) to run the bill attachment workflow"
+        )
+    storage: StorageBackend = integration_app.state.storage
+    try:
+        storage.ensure_ready()
+    except StorageError as exc:  # pragma: no cover - depends on the environment
+        pytest.skip(f"object store is not reachable at {settings.s3_endpoint_url}: {exc}")
+    return storage
+
+
+@pytest.fixture
+def clean_storage(integration_storage: StorageBackend) -> Iterator[StorageBackend]:
+    """Empty the integration bucket before and after a workflow.
+
+    The database is wiped per test, so the objects must be too: otherwise a
+    leftover object from an earlier run could make a "the object is gone"
+    assertion pass for the wrong reason.
+    """
+    _purge(integration_storage)
+    try:
+        yield integration_storage
+    finally:
+        _purge(integration_storage)
+
+
+def _purge(storage: StorageBackend) -> None:
+    """Delete every object the integration bucket holds."""
+    objects = getattr(storage, "_objects", None)
+    if objects is not None:  # the in-memory backend
+        objects.clear()
+        return
+    # The S3 backend has no bulk delete; list and remove through boto3.
+    client = getattr(storage, "_client", None)
+    bucket = getattr(storage, "_bucket", None)
+    if client is None or bucket is None:  # pragma: no cover - defensive
+        return
+    listing = client.list_objects_v2(Bucket=bucket)
+    for entry in listing.get("Contents", []):
+        client.delete_object(Bucket=bucket, Key=entry["Key"])
 
 
 @pytest.fixture

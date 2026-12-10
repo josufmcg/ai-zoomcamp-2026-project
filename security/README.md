@@ -25,7 +25,7 @@ Bandit runs ad hoc through `uvx`, so it is not a project dependency:
 
 ```bash
 cd backend
-uvx bandit -r app scripts alembic --exclude alembic/versions -f txt
+uvx bandit -q -r app scripts alembic --exclude alembic/versions -f txt
 ```
 
 Trivy is a separate binary. Install it (or use the official container image)
@@ -45,20 +45,25 @@ The `make security` target runs both scanners and rewrites all three reports.
 
 ## Bandit triage (backend Python)
 
-Result: **0 High, 0 Medium, 27 Low**. All 27 findings are in the developer
+Result: **0 High, 0 Medium, 28 Low**. All 28 findings are in the developer
 tooling under `backend/scripts/`; the shipped application code under
 `backend/app/` produces **no** findings. Because the findings are confined to
 scripts that only run locally, none of them are reachable from the API.
 
 | Test | Count | Files | Severity | Assessment |
 | --- | --- | --- | --- | --- |
-| B101 `assert_used` | 20 | `scripts/e2e_smoke.py`, `scripts/scope_audit.py` | Low | Expected. These scripts are throwaway verification harnesses; `assert` is the intended way to fail them. `python -O` is not used anywhere. |
-| B105 / B106 hard-coded password | 4 | `scripts/e2e_smoke.py`, `scripts/scope_audit.py` | Low | Test-only credentials (`password123`, throwaway 32-byte `secret_key` values) for accounts that exist only in the disposable verification run. They are not real secrets and never reach a deployed environment. |
+| B101 `assert_used` | 20 | `scripts/e2e_smoke.py`, `scripts/scope_audit.py` | Low | Expected. The scripts are throwaway verification harnesses where `assert` is the intended way to fail them. `python -O` is not used anywhere. |
+| B105 / B106 hard-coded password | 5 | `scripts/e2e_smoke.py`, `scripts/scope_audit.py`, `scripts/seed_demo.py` | Low | Test-only credentials (`password123`, the demo password, throwaway 32-byte `secret_key` values) for accounts that exist only in the disposable verification run or the demo seed. They are not real secrets and never reach a deployed environment. |
 | B404 `import_subprocess` | 1 | `scripts/check_staged_secrets.py` | Low | Required: the pre-commit hook reads `git diff --cached`. |
 | B603 / B607 subprocess call | 2 | `scripts/check_staged_secrets.py` | Low | `git` is invoked with a fixed argument list and `shell=False`; there is no untrusted input. B607 flags the bare `git` name. |
 
 No action items: the scan of the code that actually ships is clean, and the
 remaining findings are inherent to local developer scripts.
+
+The one `app/` finding that used to appear here was a narrowing `assert` in
+`backend/app/tenants/registry.py`. It is now an explicit `RuntimeError` guard,
+so the shipped application is genuinely free of Bandit findings rather than
+merely triaged as acceptable.
 
 ## Trivy triage (container images)
 
@@ -67,41 +72,54 @@ Both images are built from official base images (`python:3.12-slim` and
 packages that ship inside those base images, not code from this repository.
 The EFINGES application layers add no vulnerabilities of their own.
 
-### Backend image — 172 findings (0 Critical, 44 High, 63 Medium, 62 Low, 3 Unknown)
+### Backend image — 252 findings (0 Critical, 56 High, 88 Medium, 90 Low, 18 Unknown)
 
-The High findings are all the same `util-linux` family
+The High findings are almost entirely the `util-linux` family
 (`util-linux`, `mount`, `login`, `libuuid1`, `libsmartcols1`, `libmount1`,
-`liblastlog2-2`, `libblkid1`, `bsdutils`) and `perl-base`, which are pulled in
-transitively by the Debian slim base image. At the time of the scan the
-vulnerability database listed **no fixed version** for any of the 44 High
-findings, so there is nothing to upgrade to yet.
+`liblastlog2-2`, `libblkid1`, `bsdutils`), `perl-base`, and the OpenSSL and
+glibc packages pulled in transitively by the Debian slim base image. At the time
+of the scan the vulnerability database listed **no fixed version** for 47 of the
+56 High findings, so there is nothing to upgrade to yet.
 
-### Frontend image — 161 findings (2 Critical, 41 High, 76 Medium, 42 Low)
+The one Python-level finding that mattered was a **Critical** in `certifi`
+(`CVE-2026-144304`, a removed root certificate), reached transitively through
+`requests` → `opentelemetry-exporter-http-transport`. It is cleared by pinning
+`certifi>=2026.10.18` in `backend/pyproject.toml`, which is why the report now
+shows **0 Critical**. The remaining Python findings are `pip` (present only
+because the base image ships it) and `opentelemetry-api`.
+
+### Frontend image — 33 findings (0 Critical, 13 High, 11 Medium, 9 Low)
 
 The findings are in the Alpine base image and its runtime libraries
-(`libssl3`/`libcrypto3`, `libexpat`, `libxml2`, `libpng`, `curl`, `zlib`,
-`tiff`, `musl`, `nghttp2-libs`, `c-ares`). The single Critical CVE
-(`CVE-2026-31789`, OpenSSL) affects both `libcrypto3` and `libssl3`, and a
-fixed Alpine package (`3.3.3-r0` → `3.3.7-r0`) was already published, so it is
-cleared by rebuilding on a refreshed base image.
+(`libxml2`, `libssl3`/`libcrypto3`, `busybox`, `zlib`). Every High finding has a
+published fix, so rebuilding on a refreshed base image clears them. The two
+Critical OpenSSL findings from the previous scan are already gone: the base
+image moved from Alpine 3.21.3 to 3.24.4, which is exactly the remediation the
+earlier triage called for.
 
 ### Why the counts look high
 
 - Both base images carry a full OS userland that the application never
-  exercises. The frontend image, for example, contains `curl`, `libxml2`, and
-  image libraries that a static file server (nginx) does not use at runtime.
+  exercises. The frontend image, for example, contains `libxml2` and image
+  libraries that a static file server (nginx) does not use at runtime.
 - The scan runs against the local base image digest; pinning to a fresh digest
   picks up the base image's own security updates.
+- The counts move between scans because the base images and the vulnerability
+  database both change. The frontend count fell from 161 to 33 between the two
+  committed reports purely from a base-image refresh.
 
 ### Remediation
 
 1. Rebuild both images periodically (`make up` already does `--build`) so the
-   base images pick up upstream fixes. This alone resolves the Critical OpenSSL
-   finding.
-2. For a hardened deployment, move to a distroless/static base image for the
+   base images pick up upstream fixes. This alone resolved the Critical OpenSSL
+   findings in the frontend image.
+2. Keep direct pins on transitive dependencies that carry a Critical finding
+   with a published fix (as done for `certifi`), so the fix survives the next
+   `uv lock`.
+3. For a hardened deployment, move to a distroless/static base image for the
    backend, or switch the frontend from `nginx:alpine` to
    `nginx:alpine-slim`/`caddy`, to shrink the unused OS surface.
-3. Re-run `make security` after any base-image change and refresh the committed
+4. Re-run `make security` after any base-image change and refresh the committed
    reports so the diff records the improvement.
 
 ## Scope and limitations

@@ -76,6 +76,7 @@ flowchart LR
   browser["Browser\nReact SPA :3000"]
   api["FastAPI backend :8000"]
   db[("PostgreSQL\n:5432")]
+  s3[("MinIO\nS3 :9000")]
   otel["OTel Collector"]
   prom["Prometheus"]
   loki["Loki"]
@@ -84,6 +85,7 @@ flowchart LR
 
   browser -->|"REST + JWT (CORS)"| api
   api -->|"SQLAlchemy / Alembic"| db
+  api -->|"boto3 (bill attachments)"| s3
   api -->|"OTLP"| otel
   otel --> prom
   otel --> loki
@@ -99,6 +101,9 @@ flowchart LR
   business rules, the role boundaries, and the exported OpenAPI contract.
 - **Data:** PostgreSQL in a named volume for the running system; the unit
   suite uses in-memory SQLite and the integration suite a dedicated database.
+- **Object storage:** an S3-compatible store (MinIO locally, S3 in production)
+  holds bill attachments; the API proxies uploads and downloads, so the browser
+  never talks to it directly.
 - **Observability:** the backend exports traces, metrics, and logs over OTLP to
   the collector, which fans them out to Prometheus, Loki, and Tempo for Grafana.
 
@@ -132,12 +137,12 @@ See [docs/multitenancy.md](docs/multitenancy.md) for the full design.
 - `frontend/`: React + Vite + TypeScript + Tailwind SPA (see `frontend/README.md`).
 - `docs/`: functional spec, architecture, and backlog.
 - `observability/`: OpenTelemetry Collector, Prometheus, Loki, Tempo, and Grafana configuration.
-- `docker-compose.yml`: local stack with the backend, frontend, PostgreSQL, and the observability pipeline.
+- `docker-compose.yml`: local stack with the backend, frontend, PostgreSQL, MinIO, and the observability pipeline.
 
 ## Run the full stack with Docker Compose
 
-The backend, frontend, PostgreSQL, and the observability pipeline run together
-with one command:
+The backend, frontend, PostgreSQL, MinIO, and the observability pipeline run
+together with one command:
 
 ```bash
 make up      # build the images, start the stack, wait for health, print URLs
@@ -163,6 +168,7 @@ bound to loopback.
 | Prometheus | <http://127.0.0.1:9090> |
 | Loki | <http://127.0.0.1:3100> |
 | Tempo | <http://127.0.0.1:3200> |
+| MinIO console | <http://127.0.0.1:9001> (`efinges` / `efinges-minio`) |
 | PostgreSQL | `postgresql://efinges:efinges@127.0.0.1:5432/efinges` |
 
 ### Remote access
@@ -204,6 +210,12 @@ make up POSTGRES_PORT=5434   # use a different host port for PostgreSQL
 | `PROMETHEUS_PORT` | `9090` | Host port for Prometheus |
 | `LOKI_PORT` | `3100` | Host port for Loki |
 | `TEMPO_PORT` | `3200` | Host port for Tempo |
+| `MINIO_PORT` | `9000` | Host port for the MinIO S3 API |
+| `MINIO_CONSOLE_PORT` | `9001` | Host port for the MinIO console |
+| `MINIO_ROOT_USER` | `efinges` | MinIO root user (also the backend's S3 access key) |
+| `MINIO_ROOT_PASSWORD` | `efinges-minio` | MinIO root password (also the backend's S3 secret) |
+| `S3_BUCKET` | `efinges-files` | Bucket holding bill attachments |
+| `STORAGE_BACKEND` | `s3` | Object-store backend: `s3` or `memory` |
 | `GRAFANA_ADMIN_USER` | `admin` | Grafana admin username |
 | `GRAFANA_ADMIN_PASSWORD` | `admin` | Grafana admin password |
 | `VITE_API_URL` | `http://localhost:8000` | Backend URL baked into the frontend bundle at build time; set to the server address for remote access |
@@ -459,6 +471,7 @@ enforced server-side in `backend/app/access.py`.
 | Manager scope | `/manager-assignments` | Administrators only |
 | User management | `/users` | Administrators only |
 | Bills | `/bills`, `/bills/{id}/pay` | Managers issue and settle; residents read their own |
+| Bill attachments | `/bills/{id}/files`, `/files/{id}` | Managers upload and remove; anyone who can read the bill downloads |
 | Incidences | `/incidences`, `/incidences/{id}/comments` | Residents report; managers advance status; both comment |
 | Initiatives | `/initiatives`, `/initiatives/{id}/votes` | Managers create; residents cast one ballot per eligible unit |
 
@@ -466,6 +479,30 @@ Two derived values are never stored: a bill's **overdue** status is computed
 from its due date every time it is serialized, and a unit's **eligibility** for
 an initiative is computed from the scope filter at voting time. Money uses
 `NUMERIC(12, 2)` and `decimal.Decimal`, never binary floating point.
+
+### Bill attachments
+
+A bill can carry any number of attachments, each up to **30 MB**. The bytes live
+in the S3-compatible object store and the metadata in the `files` table, joined
+to bills through the `bill_files` association table; the same table and storage
+layer are ready to be reused by another entity later.
+
+- The browser never talks to the object store: it uploads multipart to
+  `POST /bills/{id}/files` and downloads from `GET /files/{id}`, and the API
+  proxies both. MinIO therefore stays on the internal compose network.
+- Accepted types are `application/pdf`, `image/jpeg`, `image/png`, and
+  `image/webp`. The declared type must be on the allowlist **and** the leading
+  bytes must match the format, so a renamed executable cannot pose as a PDF.
+- The 30 MB limit is enforced while reading the body, not from a
+  `Content-Length` header. An upload is atomic: if any file in a request is too
+  large or of an unsupported type, nothing at all is stored.
+- Managers upload and remove attachments for the bills they manage; anyone who
+  can read the bill can list and download them. Removal is a hard delete of both
+  the row and the stored object.
+
+In the UI, managers get a multi-file picker and a remove button on each bill
+row, and residents get a download link per attachment. The picker mirrors the
+30 MB limit only to fail fast; the server remains the authority.
 
 ## API contract
 
