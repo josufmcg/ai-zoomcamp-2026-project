@@ -75,6 +75,24 @@ describe("route guarding", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("opens the manager assignment creation view with a return link", () => {
+    renderAs("manager", "/manager/assignments/new");
+
+    expect(
+      screen.getByRole("heading", { name: "New assignment", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/manager/assignments",
+    );
+  });
+
+  it("blocks non-managers from the assignment creation view", () => {
+    renderAs("resident", "/manager/assignments/new");
+
+    expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
+  });
+
   it("opens resident and administrator subsections directly", () => {
     const resident = renderAs("resident", "/resident/bills");
     expect(

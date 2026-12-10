@@ -1,7 +1,11 @@
 import type { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { GlobalOverviewSection } from "./admin/GlobalOverviewSection";
-import { AssignmentsSection } from "./manager/AssignmentsSection";
+import {
+  AssignmentsSection,
+  NewAssignmentSection,
+} from "./manager/AssignmentsSection";
 import { InitiativesSection } from "./manager/InitiativesSection";
 import { ManagerBillsSection } from "./manager/ManagerBillsSection";
 import { ManagerIncidencesSection } from "./manager/ManagerIncidencesSection";
@@ -81,6 +85,21 @@ export function ManagerAssignmentsPage() {
       description="Link residents to properties and manage existing assignments."
     >
       <AssignmentsSection />
+    </SectionPage>
+  );
+}
+
+export function ManagerAssignmentCreatePage() {
+  const navigate = useNavigate();
+  return (
+    <SectionPage
+      title="New assignment"
+      icon="assignments"
+      description="Link a resident to one of your properties."
+    >
+      <NewAssignmentSection
+        onCreated={() => navigate("/manager/assignments", { replace: true })}
+      />
     </SectionPage>
   );
 }

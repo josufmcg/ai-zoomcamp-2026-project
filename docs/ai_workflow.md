@@ -549,3 +549,24 @@ passed all 374 tests. The `make` wrappers could not complete because of this
 environment's Alembic/pytest shim path error and npm shim integrity error; the
 Python module commands succeeded. No database or revision history was
 modified.
+
+## Manager assignment creation view
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the frontend route table and route
+tests, manager assignment screen and tests, shared section/page components,
+and English/Spanish translations.
+
+**Review.** The manager assignment form was moved off the list page to a
+manager-only `/manager/assignments/new` view. The list now links to that view;
+the form provides a cancel link and returns to the list after successful
+creation. Existing assignment creation, list, and removal behavior is
+preserved. Tests cover the compact list, create-and-return flow, and route role
+guard. No API or backend behavior changed.
+
+**Verification.** The full frontend suite passed (186 tests across 24 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed. The npm wrapper initially failed with a shim integrity error, so
+the installed test, lint, type-check, and build binaries were run directly.

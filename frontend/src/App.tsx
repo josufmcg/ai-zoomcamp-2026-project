@@ -29,6 +29,7 @@ import ManagerHomePage from "./pages/ManagerHomePage";
 import ResidentHomePage from "./pages/ResidentHomePage";
 import {
   AdminPropertiesPage,
+  ManagerAssignmentCreatePage,
   ManagerAssignmentsPage,
   ManagerBillsPage,
   ManagerIncidencesPage,
@@ -141,6 +142,14 @@ export default function App() {
           element={
             <RequireAuth roles={["manager"]}>
               <ManagerAssignmentsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/manager/assignments/new"
+          element={
+            <RequireAuth roles={["manager"]}>
+              <ManagerAssignmentCreatePage />
             </RequireAuth>
           }
         />
