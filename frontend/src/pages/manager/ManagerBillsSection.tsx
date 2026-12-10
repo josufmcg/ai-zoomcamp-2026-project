@@ -12,6 +12,10 @@
  * Task 31 adds a filter row: a status selector, a property selector, a
  * description search, an amount range, and a due-date range. Every filter
  * travels to `GET /bills`, so the server narrows the list before it is sent.
+ *
+ * The issue form narrows the property choice with {@link ./UnitPicker}:
+ * community, then building, then a server-filtered unit search, so a firm with
+ * many communities never loads every unit at once.
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
@@ -19,9 +23,8 @@ import { Link } from "react-router-dom";
 
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
-import { billingApi, propertyApi } from "../../services";
+import { billingApi } from "../../services";
 import { BILL_DISPLAY_STATUSES, type Bill } from "../../types/billing";
-import type { Unit } from "../../types/property";
 import {
   amountBound,
   emptyManagerBillFilters,
@@ -30,6 +33,7 @@ import {
 } from "./managerBillFilter";
 import { BillAttachments } from "../BillAttachments";
 import { formatAmount, formatDate, unitTypeLabel } from "../format";
+import { UnitPicker } from "./UnitPicker";
 import {
   AsyncSection,
   Notice,
@@ -333,9 +337,6 @@ export function ManagerBillsSection() {
 
 export function NewBillSection({ onCreated }: { onCreated: () => void }) {
   const { t } = useI18n();
-  const loadUnits = useCallback(() => propertyApi.listUnits(), []);
-  const units = useAsync<Unit[]>(loadUnits);
-
   const [unitId, setUnitId] = useState("");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
@@ -343,8 +344,6 @@ export function NewBillSection({ onCreated }: { onCreated: () => void }) {
   const [dueDate, setDueDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const unitOptions = useMemo(() => units.data ?? [], [units.data]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -390,22 +389,13 @@ export function NewBillSection({ onCreated }: { onCreated: () => void }) {
         className="mb-5 grid gap-3 rounded-md border border-slate-200 p-4 sm:grid-cols-2 dark:border-slate-700"
         onSubmit={handleSubmit}
       >
-        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
-          {t("Property")}
-          <select
-            aria-label={t("Bill property")}
-            value={unitId}
-            onChange={(event) => setUnitId(event.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-          >
-            <option value="">{t("Select a property…")}</option>
-            {unitOptions.map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                {unit.identifier} ({t(unitTypeLabel(unit.unit_type))})
-              </option>
-            ))}
-          </select>
-        </label>
+        <UnitPicker
+          label="Bill property"
+          placeholder="Search properties…"
+          emptyMessage="No properties match your search."
+          value={unitId}
+          onChange={setUnitId}
+        />
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
           {t("Amount")}
           <input

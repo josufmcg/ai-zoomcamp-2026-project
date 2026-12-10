@@ -21,6 +21,8 @@ import { ManagerBillsSection } from "./ManagerBillsSection";
 const UNITS = [
   { id: 10, building_id: 5, identifier: "A-101", unit_type: "apartment", tags: [] },
 ];
+const BUILDINGS = [{ id: 5, community_id: 1, name: "Block A", tags: [] }];
+const COMMUNITIES = [{ id: 1, name: "Riverside" }];
 const BILLS = [
   {
     id: 1,
@@ -96,6 +98,12 @@ function mockApi() {
       if (url.includes("/bills")) {
         return jsonResponse(BILLS);
       }
+      if (url.includes("/buildings")) {
+        return jsonResponse(BUILDINGS);
+      }
+      if (url.includes("/communities")) {
+        return jsonResponse(COMMUNITIES);
+      }
       if (url.includes("/units")) {
         return jsonResponse(UNITS);
       }
@@ -145,10 +153,13 @@ describe("ManagerBillsSection", () => {
     renderApp(makeSession("manager"), "/manager/bills/new");
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Bill property")).toHaveTextContent("A-101"),
+      expect(screen.getByLabelText("Community")).toBeInTheDocument(),
     );
 
-    await user.selectOptions(screen.getByLabelText("Bill property"), "10");
+    await user.selectOptions(screen.getByLabelText("Community"), "1");
+    await user.selectOptions(screen.getByLabelText("Building"), "5");
+    await user.click(screen.getByLabelText("Bill property"));
+    await user.click(await screen.findByRole("option", { name: /A-101/ }));
     await user.type(screen.getByLabelText("Amount"), "99.90");
     await user.type(screen.getByLabelText("Bill description"), "Water");
     await user.type(screen.getByLabelText("Due date"), "2026-03-01");
