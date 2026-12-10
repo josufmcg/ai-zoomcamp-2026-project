@@ -1904,7 +1904,16 @@ paths:
       summary: Healthz
   /incidences:
     get:
-      description: List incidences visible to the caller, optionally filtered.
+      description: 'List incidences visible to the caller, optionally filtered.
+
+
+        ``q`` matches the title or the description case-insensitively.
+
+        ``created_from``/``created_to`` are calendar days and both are inclusive:
+
+        the upper bound is compared against the start of the following day, so an
+
+        incidence created at any time on ``created_to`` is included.'
       operationId: list_incidences_incidences_get
       parameters:
       - in: query
@@ -1923,6 +1932,32 @@ paths:
           - $ref: '#/components/schemas/IncidenceStatus'
           - type: 'null'
           title: Status
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - in: query
+        name: created_from
+        required: false
+        schema:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Created From
+      - in: query
+        name: created_to
+        required: false
+        schema:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Created To
       responses:
         '200':
           content:

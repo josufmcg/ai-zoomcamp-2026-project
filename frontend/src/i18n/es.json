@@ -290,5 +290,13 @@
   "Soonest due": "Vencimiento más próximo",
   "Highest amount": "Importe más alto",
   "{{count}} bill matches.": "{{count}} factura coincide.",
-  "{{count}} bills match.": "{{count}} facturas coinciden."
+  "{{count}} bills match.": "{{count}} facturas coinciden.",
+  "Search by title or description": "Buscar por título o descripción",
+  "All statuses": "Todos los estados",
+  "Created from": "Creada desde",
+  "Created to": "Creada hasta",
+  "Newest first": "Más recientes primero",
+  "Oldest first": "Más antiguas primero",
+  "{{count}} incidence matches.": "{{count}} incidencia coincide.",
+  "{{count}} incidences match.": "{{count}} incidencias coinciden."
 }

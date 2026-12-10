@@ -12,10 +12,11 @@ into a 409 that names the allowed next stage.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app import access
@@ -87,6 +88,16 @@ def _incidence_read(incidence: Incidence) -> IncidenceRead:
     )
 
 
+def _like_pattern(value: str) -> str:
+    """Build a case-insensitive ``LIKE`` pattern, escaping the wildcards.
+
+    A text search is free text, so a literal ``%`` or ``_`` typed by the user
+    must match itself rather than act as a wildcard.
+    """
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 def _scope_statement(statement, session: Session, user: User):
     """Restrict an incidence query to the rows ``user`` may read.
 
@@ -111,8 +122,17 @@ def list_incidences(
     session: Annotated[Session, Depends(get_db)],
     unit_id: Annotated[int | None, Query()] = None,
     incidence_status: Annotated[IncidenceStatus | None, Query(alias="status")] = None,
+    q: Annotated[str | None, Query()] = None,
+    created_from: Annotated[date | None, Query()] = None,
+    created_to: Annotated[date | None, Query()] = None,
 ) -> list[IncidenceRead]:
-    """List incidences visible to the caller, optionally filtered."""
+    """List incidences visible to the caller, optionally filtered.
+
+    ``q`` matches the title or the description case-insensitively.
+    ``created_from``/``created_to`` are calendar days and both are inclusive:
+    the upper bound is compared against the start of the following day, so an
+    incidence created at any time on ``created_to`` is included.
+    """
     statement = (
         select(Incidence)
         .options(
@@ -127,6 +147,18 @@ def list_incidences(
         statement = statement.where(Incidence.unit_id == unit_id)
     if incidence_status is not None:
         statement = statement.where(Incidence.status == incidence_status)
+    if q is not None and q.strip():
+        pattern = _like_pattern(q.strip())
+        statement = statement.where(
+            or_(
+                Incidence.title.ilike(pattern, escape="\\"),
+                Incidence.description.ilike(pattern, escape="\\"),
+            )
+        )
+    if created_from is not None:
+        statement = statement.where(Incidence.created_at >= created_from)
+    if created_to is not None:
+        statement = statement.where(Incidence.created_at < created_to + timedelta(days=1))
     return [_incidence_read(row) for row in session.scalars(statement).unique().all()]
 
 

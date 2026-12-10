@@ -703,3 +703,34 @@ frontend suite passed (234 tests across 27 files), the full backend unit suite
 passed (378 tests), Ruff check and format check passed, ESLint passed, TypeScript
 checking passed, the production Vite build passed, and `openapi-check` confirmed
 `openapi.yaml` matches the backend schema.
+
+## Resident incidence list filters (backlog task 27)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 27, the resident incidence screen, the
+incidence router and its tests, the frontend maintenance service, and the
+English and Spanish translation dictionaries.
+
+**Review.** Task 27 adds a filter row to the resident "My incidences" list: a
+text search over the title and description, a status selector, a property
+selector, a creation-date range, and a sort order (newest or oldest first). The
+text, status, and date filters travel to `GET /incidences` as new `q`,
+`created_from`, and `created_to` query parameters; the property selector and the
+sort are applied in memory. The text search escapes `%` and `_` so a typed
+wildcard matches itself. `openapi.yaml` was re-exported with `make openapi` and
+the frontend client updated to match.
+
+During review, the creation-date bounds were first written as full timestamps.
+That proved both fragile (the column is timezone-aware, so an exact-timestamp
+round trip did not match) and wrong for the UI, which uses a date input. The
+parameters were changed to calendar days with an inclusive upper bound compared
+against the start of the following day, and the tests now spread rows over
+consecutive days so inclusivity is proven rather than accidentally satisfied.
+
+**Verification.** The focused tests passed (18 tests across 2 files), the full
+frontend suite passed (250 tests across 28 files), the full backend unit suite
+passed (383 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.

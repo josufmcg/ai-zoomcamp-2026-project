@@ -290,5 +290,13 @@
   "Soonest due": "Soonest due",
   "Highest amount": "Highest amount",
   "{{count}} bill matches.": "{{count}} bill matches.",
-  "{{count}} bills match.": "{{count}} bills match."
+  "{{count}} bills match.": "{{count}} bills match.",
+  "Search by title or description": "Search by title or description",
+  "All statuses": "All statuses",
+  "Created from": "Created from",
+  "Created to": "Created to",
+  "Newest first": "Newest first",
+  "Oldest first": "Oldest first",
+  "{{count}} incidence matches.": "{{count}} incidence matches.",
+  "{{count}} incidences match.": "{{count}} incidences match."
 }
