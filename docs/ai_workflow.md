@@ -524,3 +524,28 @@ integration workflows (including the four bill-file workflows), and Ruff check
 and format checks passed. The frontend portions of `make lint` and `make test`
 could not run because the environment's npm shim reported `shim integrity
 check failed`.
+
+## Migration filename ordering
+
+**Prompt.** "In this project I can see that alembic and alembic_control
+migrations uses a hash in the file name... Can we prepend a date or something
+to order it correctly? If it is a mess, simply apply for the new ones."
+
+**Context.** `AGENTS.md`, both Alembic configuration files and migration
+templates, migration history, and the migration instructions in
+`backend/README.md`.
+
+**Review.** Existing migration filenames do not provide reliable creation-date
+ordering, and changing them is unnecessary risk. Both Alembic configs now
+prefix newly generated filenames with `YYYYMMDD`; the revision IDs and
+`down_revision` chains are unchanged. Documentation clarifies that the chain,
+not filename order, controls execution.
+
+**Verification.** `uv run python -m alembic -c alembic.ini history` and its
+`alembic_control.ini` counterpart loaded both histories. Alembic's filename
+generator produced `20261210_abcdef123456_test_migration.py` for both updated
+configurations. Backend Ruff checks passed and `uv run python -m pytest`
+passed all 374 tests. The `make` wrappers could not complete because of this
+environment's Alembic/pytest shim path error and npm shim integrity error; the
+Python module commands succeeded. No database or revision history was
+modified.

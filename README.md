@@ -431,6 +431,10 @@ make migrate   # apply the migrations to the configured database
 make revision m="describe the change"   # create a migration from the models
 ```
 
+New migration filenames are prefixed with their creation date (`YYYYMMDD`);
+existing revision IDs are unchanged, and Alembic's revision chain remains the
+source of dependency order.
+
 `DATABASE_URL` configures the application and Alembic; `TEST_DATABASE_URL`
 configures the test suite and defaults to an in-memory SQLite database.
 
