@@ -630,3 +630,21 @@ changed.
 **Verification.** The full frontend suite passed (196 tests across 25 files),
 the full ESLint run passed, TypeScript checking passed, and the production Vite
 build passed using the installed frontend binaries directly.
+
+## Collapsed property tag creation
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the committed creation-view
+changes, manager property tree component and tests, and existing tag API/UI
+behavior.
+
+**Review.** Tag creation in the manager property tree is now collapsed by
+default using a native disclosure element. The existing tag form and API
+behavior are unchanged when expanded; building and unit creation controls are
+untouched. A focused test verifies the collapsed state and successful creation.
+
+**Verification.** The full frontend suite passed (197 tests across 25 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed using the installed frontend binaries directly.

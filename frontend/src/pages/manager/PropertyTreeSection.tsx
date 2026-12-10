@@ -278,27 +278,35 @@ function NewTagForm({ onCreated }: { onCreated: () => void }) {
   }
 
   return (
-    <form className="flex flex-wrap items-end gap-2" onSubmit={handleSubmit}>
-      <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+    <details>
+      <summary className="cursor-pointer text-sm font-medium text-slate-600 underline hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100">
         {t("New tag")}
-        <input
-          type="text"
-          aria-label={t("New tag")}
-          value={name}
-          maxLength={100}
-          onChange={(event) => setName(event.target.value)}
-          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-        />
-      </label>
-      <button
-        type="submit"
-        disabled={saving || !name.trim()}
-        className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300"
+      </summary>
+      <form
+        className="mt-2 flex flex-wrap items-end gap-2"
+        onSubmit={handleSubmit}
       >
-        {saving ? t("Creating…") : t("Create tag")}
-      </button>
-      {error && <Notice tone="red">{error}</Notice>}
-    </form>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("New tag")}
+          <input
+            type="text"
+            aria-label={t("New tag")}
+            value={name}
+            maxLength={100}
+            onChange={(event) => setName(event.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={saving || !name.trim()}
+          className="rounded-md bg-slate-900 px-3 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300"
+        >
+          {saving ? t("Creating…") : t("Create tag")}
+        </button>
+        {error && <Notice tone="red">{error}</Notice>}
+      </form>
+    </details>
   );
 }
 

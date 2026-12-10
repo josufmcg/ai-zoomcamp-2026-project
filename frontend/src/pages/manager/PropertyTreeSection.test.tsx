@@ -31,6 +31,8 @@ const TAGS = [{ id: 9, name: "Downtown" }];
 function mockApi() {
   const buildings: Array<Record<string, unknown>> = [];
   const units: Array<Record<string, unknown>> = [];
+  const createdTags: Array<Record<string, unknown>> = [];
+  const tags = [...TAGS];
   const fetchMock = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input, init) => {
@@ -47,6 +49,13 @@ function mockApi() {
         units.push(body);
         return jsonResponse({ id: 11, ...body, tags: [] }, { status: 201 });
       }
+      if (url.endsWith("/tags") && method === "POST") {
+        const body = JSON.parse(String(init?.body));
+        createdTags.push(body);
+        const tag = { id: 10 + tags.length, ...body };
+        tags.push(tag);
+        return jsonResponse(tag, { status: 201 });
+      }
       if (url.includes("/buildings")) {
         return jsonResponse(BUILDINGS);
       }
@@ -57,11 +66,11 @@ function mockApi() {
         return jsonResponse(COMMUNITIES);
       }
       if (url.includes("/tags")) {
-        return jsonResponse(TAGS);
+        return jsonResponse(tags);
       }
       throw new Error(`Unexpected request to ${method} ${url}`);
     });
-  return { fetchMock, buildings, units };
+  return { fetchMock, buildings, units, createdTags };
 }
 
 describe("PropertyTreeSection", () => {
@@ -204,6 +213,29 @@ describe("PropertyTreeSection", () => {
         name: "Show details for Riverside",
       }),
     ).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("keeps tag creation collapsed until requested", async () => {
+    const user = userEvent.setup();
+    const { createdTags } = mockApi();
+    renderWithProviders(
+      <PropertyTreeSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await screen.findByTestId("community-1");
+    const tagToggle = screen.getByText("New tag", { selector: "summary" });
+    expect(tagToggle).toBeInTheDocument();
+    expect(screen.getByLabelText("New tag")).not.toBeVisible();
+
+    await user.click(tagToggle);
+    expect(screen.getByLabelText("New tag")).toBeVisible();
+    await user.type(screen.getByLabelText("New tag"), "Accessible");
+    await user.click(screen.getByRole("button", { name: "Create tag" }));
+
+    await waitFor(() => expect(createdTags).toEqual([{ name: "Accessible" }]));
+    expect(await screen.findByText("#Accessible")).toBeInTheDocument();
   });
 
   it("creates a building in the chosen community", async () => {
