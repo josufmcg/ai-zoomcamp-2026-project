@@ -21,9 +21,21 @@ const BUILDINGS = [
   { id: 7, community_id: 2, name: "Block B", tags: [] },
 ];
 const UNITS = [
-  { id: 10, building_id: 5, identifier: "A-101", unit_type: "apartment", tags: [] },
+  {
+    id: 10,
+    building_id: 5,
+    identifier: "A-101",
+    unit_type: "apartment",
+    tags: [{ id: 9, name: "Downtown" }],
+  },
   { id: 11, building_id: 5, identifier: "G-01", unit_type: "garage", tags: [] },
-  { id: 12, building_id: 7, identifier: "S-01", unit_type: "storage", tags: [] },
+  {
+    id: 12,
+    building_id: 7,
+    identifier: "S-01",
+    unit_type: "storage",
+    tags: [{ id: 9, name: "Downtown" }],
+  },
 ];
 const TAGS = [{ id: 9, name: "Downtown" }];
 
@@ -60,7 +72,16 @@ function mockApi() {
         return jsonResponse(BUILDINGS);
       }
       if (url.includes("/units")) {
-        return jsonResponse(UNITS);
+        // The tag filter is a server-side parameter, so the mock honours it the
+        // way the real endpoint does.
+        const tagId = new URL(url).searchParams.get("tag_id");
+        return jsonResponse(
+          tagId === null
+            ? UNITS
+            : UNITS.filter((unit) =>
+                unit.tags.some((tag) => tag.id === Number(tagId)),
+              ),
+        );
       }
       if (url.includes("/communities")) {
         return jsonResponse(COMMUNITIES);
@@ -235,7 +256,103 @@ describe("PropertyTreeSection", () => {
     await user.click(screen.getByRole("button", { name: "Create tag" }));
 
     await waitFor(() => expect(createdTags).toEqual([{ name: "Accessible" }]));
-    expect(await screen.findByText("#Accessible")).toBeInTheDocument();
+    // The tag list is the only place the label is rendered as text; the tag
+    // filter dropdown also carries it, so the assertion is scoped to the list.
+    const tagLists = await screen.findAllByTestId("tag-list");
+    expect(
+      tagLists.some((list) => list.textContent?.includes("#Accessible")),
+    ).toBe(true);
+  });
+
+  it("filters buildings by a case-insensitive name", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <PropertyTreeSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() => expect(screen.getByTestId("community-1")).toBeInTheDocument());
+    await user.click(
+      screen.getByRole("button", { name: "Show details for Riverside" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Show details for Lakeside" }),
+    );
+    expect(screen.getByTestId("building-5")).toBeInTheDocument();
+    expect(screen.getByTestId("building-7")).toBeInTheDocument();
+
+    await user.type(
+      screen.getByRole("searchbox", { name: "Filter buildings by name" }),
+      "block b",
+    );
+
+    expect(screen.queryByTestId("building-5")).not.toBeInTheDocument();
+    expect(screen.getByTestId("building-7")).toBeInTheDocument();
+    // Riverside has no matching building left, so it is hidden entirely.
+    expect(screen.queryByTestId("community-1")).not.toBeInTheDocument();
+  });
+
+  it("sends the tag filter to the API and keeps only tagged units", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi();
+    renderWithProviders(
+      <PropertyTreeSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() => expect(screen.getByTestId("community-1")).toBeInTheDocument());
+
+    await user.selectOptions(
+      screen.getByRole("combobox", { name: "Filter units by tag" }),
+      "9",
+    );
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes("tag_id=9"),
+        ),
+      ).toBe(true),
+    );
+    // Units 10 and 12 carry the tag; unit 11 does not, so its building keeps
+    // only the tagged unit and the untagged one disappears.
+    await waitFor(() =>
+      expect(screen.queryByTestId("unit-11")).not.toBeInTheDocument(),
+    );
+    expect(screen.getByTestId("community-1")).toBeInTheDocument();
+    expect(screen.getByTestId("community-2")).toBeInTheDocument();
+  });
+
+  it("clears every filter", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <PropertyTreeSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() => expect(screen.getByTestId("community-1")).toBeInTheDocument());
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+
+    await user.type(
+      screen.getByRole("searchbox", { name: "Filter communities by name" }),
+      "lake",
+    );
+    expect(screen.queryByTestId("community-1")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    expect(screen.getByTestId("community-1")).toBeInTheDocument();
+    expect(screen.getByTestId("community-2")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
   });
 
   it("creates a building in the chosen community", async () => {

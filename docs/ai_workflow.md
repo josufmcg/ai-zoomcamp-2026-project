@@ -764,3 +764,33 @@ frontend suite passed (269 tests across 29 files), the full backend unit suite
 passed (387 tests), Ruff check and format check passed, ESLint passed, TypeScript
 checking passed, the production Vite build passed, and `openapi-check` confirmed
 `openapi.yaml` matches the backend schema.
+
+## Manager property tree filters (backlog task 29)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 29, the manager property tree component
+and its tests, the frontend property service, and the English and Spanish
+translation dictionaries.
+
+**Review.** Task 29 keeps the existing community-name, unit-name, and unit-type
+filters and adds a building-name search and a tag selector. The tag filter is
+sent to `GET /units` as the existing `tag_id` parameter, so the tree only loads
+the units that carry the tag; the building-name search is applied in memory
+alongside the other name filters. A community or building with no matching child
+is still hidden, and a "Clear filters" action appears once any filter is set. No
+API change was needed, so `openapi.yaml` is untouched.
+
+During review, three issues surfaced. The tag filter was not counted as a
+unit-level filter, so a building whose only tagged unit was filtered out stayed
+visible; it now hides like any other unit filter. The building-name filter did
+not hide a community left with no matching building; it now does. And the
+existing tag-creation test asserted on `#Accessible` by text, which the new tag
+dropdown also renders, so the assertion was scoped to the tag list.
+
+**Verification.** The focused tests passed (10 tests in the property tree file),
+the full frontend suite passed (272 tests across 29 files), the full backend unit
+suite passed (387 tests), Ruff check and format check passed, ESLint passed,
+TypeScript checking passed, the production Vite build passed, and `openapi-check`
+confirmed `openapi.yaml` still matches the backend schema.
