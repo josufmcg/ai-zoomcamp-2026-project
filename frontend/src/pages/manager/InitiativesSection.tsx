@@ -13,6 +13,7 @@
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
@@ -172,9 +173,14 @@ function NewInitiativeForm({ onCreated }: { onCreated: () => void }) {
       className="mb-6 flex flex-col gap-3 rounded-md border border-slate-200 p-4 dark:border-slate-700"
       onSubmit={handleSubmit}
     >
-      <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-        {t("New initiative")}
-      </h3>
+      <div className="flex justify-end">
+        <Link
+          to="/manager/initiatives"
+          className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+        >
+          {t("Cancel")}
+        </Link>
+      </div>
       <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
         {t("Title")}
         <input
@@ -384,8 +390,16 @@ function NewInitiativeForm({ onCreated }: { onCreated: () => void }) {
   );
 }
 
+export function NewInitiativeSection({
+  onCreated,
+}: {
+  onCreated: () => void;
+}) {
+  return <NewInitiativeForm onCreated={onCreated} />;
+}
+
 export function InitiativesSection() {
-  const { language } = useI18n();
+  const { language, t } = useI18n();
   const loadInitiatives = useCallback(() => governanceApi.listInitiatives(), []);
   const initiatives = useAsync<Initiative[]>(loadInitiatives);
 
@@ -393,9 +407,15 @@ export function InitiativesSection() {
     <SectionCard
       title="Initiatives"
       description="Community votes and their ballot counts. Create one with options and an eligible property scope."
+      actions={
+        <Link
+          to="/manager/initiatives/new"
+          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300"
+        >
+          {t("New initiative")}
+        </Link>
+      }
     >
-      <NewInitiativeForm onCreated={initiatives.reload} />
-
       <AsyncSection
         state={initiatives}
         emptyMessage="No initiatives have been created yet."

@@ -75,6 +75,78 @@ describe("route guarding", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("opens the manager assignment creation view with a return link", () => {
+    renderAs("manager", "/manager/assignments/new");
+
+    expect(
+      screen.getByRole("heading", { name: "New assignment", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/manager/assignments",
+    );
+  });
+
+  it("blocks non-managers from the assignment creation view", () => {
+    renderAs("resident", "/manager/assignments/new");
+
+    expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
+  });
+
+  it("opens the manager bill creation view with a return link", () => {
+    renderAs("manager", "/manager/bills/new");
+
+    expect(
+      screen.getByRole("heading", { name: "New bill", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/manager/bills",
+    );
+  });
+
+  it("blocks non-managers from the bill creation view", () => {
+    renderAs("resident", "/manager/bills/new");
+
+    expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
+  });
+
+  it("opens the manager initiative creation view with a return link", () => {
+    renderAs("manager", "/manager/initiatives/new");
+
+    expect(
+      screen.getByRole("heading", { name: "New initiative", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/manager/initiatives",
+    );
+  });
+
+  it("blocks non-managers from the initiative creation view", () => {
+    renderAs("resident", "/manager/initiatives/new");
+
+    expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
+  });
+
+  it("opens the resident incidence creation view with a return link", () => {
+    renderAs("resident", "/resident/incidences/new");
+
+    expect(
+      screen.getByRole("heading", { name: "Maintenance", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/resident/incidences",
+    );
+  });
+
+  it("blocks non-residents from the incidence creation view", () => {
+    renderAs("manager", "/resident/incidences/new");
+
+    expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
+  });
+
   it("opens resident and administrator subsections directly", () => {
     const resident = renderAs("resident", "/resident/bills");
     expect(

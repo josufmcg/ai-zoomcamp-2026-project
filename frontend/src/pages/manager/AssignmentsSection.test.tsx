@@ -10,8 +10,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { jsonResponse, makeSession, renderWithProviders } from "../../test/helpers";
-import { AssignmentsSection } from "./AssignmentsSection";
+import {
+  jsonResponse,
+  makeSession,
+  renderApp,
+  renderWithProviders,
+} from "../../test/helpers";
+import {
+  AssignmentsSection,
+} from "./AssignmentsSection";
 
 const RESIDENTS = [
   { id: 3, email: "ana@efinges.test", role: "resident", is_active: true },
@@ -81,14 +88,24 @@ describe("AssignmentsSection", () => {
     expect(screen.getByTestId("assignment-20")).toHaveTextContent("Owner");
   });
 
-  it("assigns the selected resident and unit", async () => {
-    const user = userEvent.setup();
-    const { created } = mockApi([]);
+  it("keeps the assignment form off the list and links to its creation view", async () => {
+    mockApi();
     renderWithProviders(
       <AssignmentsSection />,
       makeSession("manager"),
-      "/manager",
+      "/manager/assignments",
     );
+
+    expect(screen.queryByLabelText("Resident")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Assign resident" }),
+    ).toHaveAttribute("href", "/manager/assignments/new");
+  });
+
+  it("creates an assignment from its dedicated view and returns to the list", async () => {
+    const user = userEvent.setup();
+    const { created } = mockApi([]);
+    renderApp(makeSession("manager"), "/manager/assignments/new");
 
     await waitFor(() =>
       expect(screen.getByLabelText("Resident")).toHaveTextContent("ana@efinges.test"),
@@ -105,6 +122,9 @@ describe("AssignmentsSection", () => {
       unit_id: 10,
       ownership_type: "tenant",
     });
+    expect(
+      await screen.findByRole("link", { name: "Assign resident" }),
+    ).toHaveAttribute("href", "/manager/assignments/new");
   });
 
   it("removes an assignment", async () => {

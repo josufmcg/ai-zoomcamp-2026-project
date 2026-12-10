@@ -29,11 +29,15 @@ import ManagerHomePage from "./pages/ManagerHomePage";
 import ResidentHomePage from "./pages/ResidentHomePage";
 import {
   AdminPropertiesPage,
+  ManagerAssignmentCreatePage,
   ManagerAssignmentsPage,
+  ManagerBillCreatePage,
   ManagerBillsPage,
   ManagerIncidencesPage,
+  ManagerInitiativeCreatePage,
   ManagerInitiativesPage,
   ResidentBillsPage,
+  ResidentIncidenceCreatePage,
   ResidentIncidencesPage,
   ResidentInitiativesPage,
 } from "./pages/SectionPages";
@@ -113,6 +117,14 @@ export default function App() {
           }
         />
         <Route
+          path="/resident/incidences/new"
+          element={
+            <RequireAuth roles={["resident"]}>
+              <ResidentIncidenceCreatePage />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/resident/initiatives"
           element={
             <RequireAuth roles={["resident"]}>
@@ -145,10 +157,26 @@ export default function App() {
           }
         />
         <Route
+          path="/manager/assignments/new"
+          element={
+            <RequireAuth roles={["manager"]}>
+              <ManagerAssignmentCreatePage />
+            </RequireAuth>
+          }
+        />
+        <Route
           path="/manager/bills"
           element={
             <RequireAuth roles={["manager"]}>
               <ManagerBillsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/manager/bills/new"
+          element={
+            <RequireAuth roles={["manager"]}>
+              <ManagerBillCreatePage />
             </RequireAuth>
           }
         />
@@ -165,6 +193,14 @@ export default function App() {
           element={
             <RequireAuth roles={["manager"]}>
               <ManagerInitiativesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/manager/initiatives/new"
+          element={
+            <RequireAuth roles={["manager"]}>
+              <ManagerInitiativeCreatePage />
             </RequireAuth>
           }
         />

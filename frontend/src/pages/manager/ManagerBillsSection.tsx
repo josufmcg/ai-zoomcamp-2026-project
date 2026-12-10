@@ -11,6 +11,7 @@
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
@@ -121,6 +122,37 @@ export function ManagerBillsSection() {
   const { t } = useI18n();
   const loadBills = useCallback(() => billingApi.listBills(), []);
   const bills = useAsync<Bill[]>(loadBills);
+
+  return (
+    <SectionCard
+      title={t("Bills")}
+      description={t("Issue a manual bill for a property you manage, and mark bills paid.")}
+      actions={
+        <Link
+          to="/manager/bills/new"
+          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300"
+        >
+          {t("Issue bill")}
+        </Link>
+      }
+    >
+      <AsyncSection
+        state={bills}
+        emptyMessage="No bills have been issued for your properties."
+        render={(rows) => (
+          <ul className="flex flex-col gap-3" data-testid="bill-list">
+            {rows.map((bill) => (
+              <BillRow key={bill.id} bill={bill} onChanged={bills.reload} />
+            ))}
+          </ul>
+        )}
+      />
+    </SectionCard>
+  );
+}
+
+export function NewBillSection({ onCreated }: { onCreated: () => void }) {
+  const { t } = useI18n();
   const loadUnits = useCallback(() => propertyApi.listUnits(), []);
   const units = useAsync<Unit[]>(loadUnits);
 
@@ -154,10 +186,7 @@ export function ManagerBillsSection() {
         issue_date: issueDate || undefined,
         due_date: dueDate,
       });
-      setAmount("");
-      setDescription("");
-      setDueDate("");
-      bills.reload();
+      onCreated();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to issue the bill.");
     } finally {
@@ -167,8 +196,15 @@ export function ManagerBillsSection() {
 
   return (
     <SectionCard
-      title={t("Bills")}
-      description={t("Issue a manual bill for a property you manage, and mark bills paid.")}
+      title={t("Issue bill")}
+      actions={
+        <Link
+          to="/manager/bills"
+          className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+        >
+          {t("Cancel")}
+        </Link>
+      }
     >
       <form
         className="mb-5 grid gap-3 rounded-md border border-slate-200 p-4 sm:grid-cols-2 dark:border-slate-700"
@@ -248,18 +284,6 @@ export function ManagerBillsSection() {
           </button>
         </div>
       </form>
-
-      <AsyncSection
-        state={bills}
-        emptyMessage="No bills have been issued for your properties."
-        render={(rows) => (
-          <ul className="flex flex-col gap-3" data-testid="bill-list">
-            {rows.map((bill) => (
-              <BillRow key={bill.id} bill={bill} onChanged={bills.reload} />
-            ))}
-          </ul>
-        )}
-      />
     </SectionCard>
   );
 }

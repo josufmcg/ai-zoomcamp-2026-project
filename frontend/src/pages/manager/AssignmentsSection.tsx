@@ -10,6 +10,7 @@
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
@@ -94,6 +95,45 @@ export function AssignmentsSection() {
   const { t } = useI18n();
   const loadAssignments = useCallback(() => assignmentApi.listAssignments(), []);
   const assignments = useAsync<Assignment[]>(loadAssignments);
+
+  return (
+    <SectionCard
+      title={t("Resident assignments")}
+      description={t("Link residents to properties and manage existing assignments.")}
+      actions={
+        <Link
+          to="/manager/assignments/new"
+          className="rounded-md bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-slate-300"
+        >
+          {t("Assign resident")}
+        </Link>
+      }
+    >
+      <AsyncSection
+        state={assignments}
+        emptyMessage="No residents are linked to properties yet."
+        render={(rows) => (
+          <ul className="flex flex-col gap-3" data-testid="assignment-list">
+            {rows.map((assignment) => (
+              <AssignmentRow
+                key={assignment.id}
+                assignment={assignment}
+                onRemoved={assignments.reload}
+              />
+            ))}
+          </ul>
+        )}
+      />
+    </SectionCard>
+  );
+}
+
+export function NewAssignmentSection({
+  onCreated,
+}: {
+  onCreated: () => void;
+}) {
+  const { t } = useI18n();
   const loadResidents = useCallback(
     () => assignmentApi.listResidents(true),
     [],
@@ -131,10 +171,7 @@ export function AssignmentsSection() {
         unit_id: parsedUnit,
         ownership_type: ownershipType,
       });
-      setUserId("");
-      setUnitId("");
-      setOwnershipType("owner");
-      assignments.reload();
+      onCreated();
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : "Unable to assign the property.",
@@ -146,8 +183,15 @@ export function AssignmentsSection() {
 
   return (
     <SectionCard
-      title={t("Resident assignments")}
-      description={t("Link a resident to one of your properties, or remove an existing assignment.")}
+      title={t("Assign resident")}
+      actions={
+        <Link
+          to="/manager/assignments"
+          className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+        >
+          {t("Cancel")}
+        </Link>
+      }
     >
       <form
         className="mb-5 grid gap-3 rounded-md border border-slate-200 p-4 sm:grid-cols-3 dark:border-slate-700"
@@ -217,22 +261,6 @@ export function AssignmentsSection() {
           </button>
         </div>
       </form>
-
-      <AsyncSection
-        state={assignments}
-        emptyMessage="No residents are linked to properties yet."
-        render={(rows) => (
-          <ul className="flex flex-col gap-3" data-testid="assignment-list">
-            {rows.map((assignment) => (
-              <AssignmentRow
-                key={assignment.id}
-                assignment={assignment}
-                onRemoved={assignments.reload}
-              />
-            ))}
-          </ul>
-        )}
-      />
     </SectionCard>
   );
 }

@@ -1,12 +1,25 @@
 import type { ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { GlobalOverviewSection } from "./admin/GlobalOverviewSection";
-import { AssignmentsSection } from "./manager/AssignmentsSection";
-import { InitiativesSection } from "./manager/InitiativesSection";
-import { ManagerBillsSection } from "./manager/ManagerBillsSection";
+import {
+  AssignmentsSection,
+  NewAssignmentSection,
+} from "./manager/AssignmentsSection";
+import {
+  InitiativesSection,
+  NewInitiativeSection,
+} from "./manager/InitiativesSection";
+import {
+  ManagerBillsSection,
+  NewBillSection,
+} from "./manager/ManagerBillsSection";
 import { ManagerIncidencesSection } from "./manager/ManagerIncidencesSection";
 import { MyBillsSection } from "./resident/MyBillsSection";
-import { MyIncidencesSection } from "./resident/MyIncidencesSection";
+import {
+  MyIncidencesSection,
+  NewIncidenceSection,
+} from "./resident/MyIncidencesSection";
 import { OpenInitiativesSection } from "./resident/OpenInitiativesSection";
 import { PageHeading } from "./components";
 import type { NavIconName } from "../auth/navigation";
@@ -61,6 +74,21 @@ export function ResidentIncidencesPage() {
   );
 }
 
+export function ResidentIncidenceCreatePage() {
+  const navigate = useNavigate();
+  return (
+    <SectionPage
+      title="Maintenance"
+      icon="incidences"
+      description="Report maintenance issues and follow their progress."
+    >
+      <NewIncidenceSection
+        onCreated={() => navigate("/resident/incidences", { replace: true })}
+      />
+    </SectionPage>
+  );
+}
+
 export function ResidentInitiativesPage() {
   return (
     <SectionPage
@@ -85,6 +113,21 @@ export function ManagerAssignmentsPage() {
   );
 }
 
+export function ManagerAssignmentCreatePage() {
+  const navigate = useNavigate();
+  return (
+    <SectionPage
+      title="New assignment"
+      icon="assignments"
+      description="Link a resident to one of your properties."
+    >
+      <NewAssignmentSection
+        onCreated={() => navigate("/manager/assignments", { replace: true })}
+      />
+    </SectionPage>
+  );
+}
+
 export function ManagerBillsPage() {
   return (
     <SectionPage
@@ -93,6 +136,21 @@ export function ManagerBillsPage() {
       description="Issue bills for your properties and keep payment statuses up to date."
     >
       <ManagerBillsSection />
+    </SectionPage>
+  );
+}
+
+export function ManagerBillCreatePage() {
+  const navigate = useNavigate();
+  return (
+    <SectionPage
+      title="New bill"
+      icon="bills"
+      description="Create a manual bill for a property you manage."
+    >
+      <NewBillSection
+        onCreated={() => navigate("/manager/bills", { replace: true })}
+      />
     </SectionPage>
   );
 }
@@ -117,6 +175,21 @@ export function ManagerInitiativesPage() {
       description="Create community initiatives and review their ballots."
     >
       <InitiativesSection />
+    </SectionPage>
+  );
+}
+
+export function ManagerInitiativeCreatePage() {
+  const navigate = useNavigate();
+  return (
+    <SectionPage
+      title="New initiative"
+      icon="initiatives"
+      description="Create community initiatives and review their ballots."
+    >
+      <NewInitiativeSection
+        onCreated={() => navigate("/manager/initiatives", { replace: true })}
+      />
     </SectionPage>
   );
 }

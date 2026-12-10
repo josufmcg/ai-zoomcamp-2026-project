@@ -549,3 +549,102 @@ passed all 374 tests. The `make` wrappers could not complete because of this
 environment's Alembic/pytest shim path error and npm shim integrity error; the
 Python module commands succeeded. No database or revision history was
 modified.
+
+## Manager assignment creation view
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the frontend route table and route
+tests, manager assignment screen and tests, shared section/page components,
+and English/Spanish translations.
+
+**Review.** The manager assignment form was moved off the list page to a
+manager-only `/manager/assignments/new` view. The list now links to that view;
+the form provides a cancel link and returns to the list after successful
+creation. Existing assignment creation, list, and removal behavior is
+preserved. Tests cover the compact list, create-and-return flow, and route role
+guard. No API or backend behavior changed.
+
+**Verification.** The full frontend suite passed (186 tests across 24 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed. The npm wrapper initially failed with a shim integrity error, so
+the installed test, lint, type-check, and build binaries were run directly.
+
+## Manager bill creation view
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the committed manager assignment
+creation-view change, the frontend route table and tests, manager bill screen
+and tests, shared section/page components, and English/Spanish translations.
+
+**Review.** The bill creation form was moved off the manager bill list to a
+manager-only `/manager/bills/new` view. The list links to that view; the form
+has a cancel link and returns to the list after successful creation. Bill
+listing, payment, and attachment behavior are preserved. Tests cover list
+compactness, create-and-return, and role guarding. No API or backend behavior
+changed.
+
+**Verification.** The full frontend suite passed (189 tests across 24 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed using the installed frontend binaries directly.
+
+## Manager initiative creation view
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the committed assignment and bill
+creation-view changes, the frontend route table and tests, manager initiative
+screen and tests, and English/Spanish translations.
+
+**Review.** The initiative creation form was moved off the manager initiative
+list to a manager-only `/manager/initiatives/new` view. The list links to that
+view, the form has a cancel link, and successful creation returns to the list.
+Validation and scope selection behavior are preserved. Tests cover list
+compactness, create-and-return, and role guarding. No API or backend behavior
+changed.
+
+**Verification.** The full frontend suite passed (192 tests across 24 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed using the installed frontend binaries directly.
+
+## Resident incidence creation view
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the committed manager creation-view
+changes, the frontend route table and tests, resident incidence screen and API
+types, and English/Spanish translations.
+
+**Review.** The incidence report form was moved off the resident list to a
+resident-only `/resident/incidences/new` view. The list links to that view; the
+form has a cancel link and returns to the list after successful submission.
+Incidence listing, comments, and status display are unchanged. Tests cover list
+compactness, create-and-return, and role guarding. No API or backend behavior
+changed.
+
+**Verification.** The full frontend suite passed (196 tests across 25 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed using the installed frontend binaries directly.
+
+## Collapsed property tag creation
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the committed creation-view
+changes, manager property tree component and tests, and existing tag API/UI
+behavior.
+
+**Review.** Tag creation in the manager property tree is now collapsed by
+default using a native disclosure element. The existing tag form and API
+behavior are unchanged when expanded; building and unit creation controls are
+untouched. A focused test verifies the collapsed state and successful creation.
+
+**Verification.** The full frontend suite passed (197 tests across 25 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed using the installed frontend binaries directly.

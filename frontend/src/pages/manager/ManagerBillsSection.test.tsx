@@ -10,7 +10,12 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { jsonResponse, makeSession, renderWithProviders } from "../../test/helpers";
+import {
+  jsonResponse,
+  makeSession,
+  renderApp,
+  renderWithProviders,
+} from "../../test/helpers";
 import { ManagerBillsSection } from "./ManagerBillsSection";
 
 const UNITS = [
@@ -119,14 +124,25 @@ describe("ManagerBillsSection", () => {
     expect(screen.getByTestId("bill-2")).toBeInTheDocument();
   });
 
-  it("issues a bill for the chosen unit", async () => {
-    const user = userEvent.setup();
-    const { created } = mockApi();
+  it("keeps the bill form off the list and links to its creation view", async () => {
+    mockApi();
     renderWithProviders(
       <ManagerBillsSection />,
       makeSession("manager"),
-      "/manager",
+      "/manager/bills",
     );
+
+    expect(screen.queryByLabelText("Bill property")).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Issue bill" })).toHaveAttribute(
+      "href",
+      "/manager/bills/new",
+    );
+  });
+
+  it("issues a bill from its dedicated view and returns to the list", async () => {
+    const user = userEvent.setup();
+    const { created } = mockApi();
+    renderApp(makeSession("manager"), "/manager/bills/new");
 
     await waitFor(() =>
       expect(screen.getByLabelText("Bill property")).toHaveTextContent("A-101"),
@@ -145,6 +161,9 @@ describe("ManagerBillsSection", () => {
       description: "Water",
       due_date: "2026-03-01",
     });
+    expect(
+      await screen.findByRole("link", { name: "Issue bill" }),
+    ).toHaveAttribute("href", "/manager/bills/new");
   });
 
   it("marks a bill paid", async () => {
