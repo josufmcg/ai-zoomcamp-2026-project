@@ -610,3 +610,23 @@ changed.
 **Verification.** The full frontend suite passed (192 tests across 24 files),
 the full ESLint run passed, TypeScript checking passed, and the production Vite
 build passed using the installed frontend binaries directly.
+
+## Resident incidence creation view
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the committed manager creation-view
+changes, the frontend route table and tests, resident incidence screen and API
+types, and English/Spanish translations.
+
+**Review.** The incidence report form was moved off the resident list to a
+resident-only `/resident/incidences/new` view. The list links to that view; the
+form has a cancel link and returns to the list after successful submission.
+Incidence listing, comments, and status display are unchanged. Tests cover list
+compactness, create-and-return, and role guarding. No API or backend behavior
+changed.
+
+**Verification.** The full frontend suite passed (196 tests across 25 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed using the installed frontend binaries directly.

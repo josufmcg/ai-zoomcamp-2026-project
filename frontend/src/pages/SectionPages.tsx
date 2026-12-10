@@ -16,7 +16,10 @@ import {
 } from "./manager/ManagerBillsSection";
 import { ManagerIncidencesSection } from "./manager/ManagerIncidencesSection";
 import { MyBillsSection } from "./resident/MyBillsSection";
-import { MyIncidencesSection } from "./resident/MyIncidencesSection";
+import {
+  MyIncidencesSection,
+  NewIncidenceSection,
+} from "./resident/MyIncidencesSection";
 import { OpenInitiativesSection } from "./resident/OpenInitiativesSection";
 import { PageHeading } from "./components";
 import type { NavIconName } from "../auth/navigation";
@@ -67,6 +70,21 @@ export function ResidentIncidencesPage() {
       description="Report maintenance issues and follow their progress."
     >
       <MyIncidencesSection />
+    </SectionPage>
+  );
+}
+
+export function ResidentIncidenceCreatePage() {
+  const navigate = useNavigate();
+  return (
+    <SectionPage
+      title="Maintenance"
+      icon="incidences"
+      description="Report maintenance issues and follow their progress."
+    >
+      <NewIncidenceSection
+        onCreated={() => navigate("/resident/incidences", { replace: true })}
+      />
     </SectionPage>
   );
 }

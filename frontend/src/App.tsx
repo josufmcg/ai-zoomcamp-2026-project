@@ -37,6 +37,7 @@ import {
   ManagerInitiativeCreatePage,
   ManagerInitiativesPage,
   ResidentBillsPage,
+  ResidentIncidenceCreatePage,
   ResidentIncidencesPage,
   ResidentInitiativesPage,
 } from "./pages/SectionPages";
@@ -112,6 +113,14 @@ export default function App() {
           element={
             <RequireAuth roles={["resident"]}>
               <ResidentIncidencesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/resident/incidences/new"
+          element={
+            <RequireAuth roles={["resident"]}>
+              <ResidentIncidenceCreatePage />
             </RequireAuth>
           }
         />

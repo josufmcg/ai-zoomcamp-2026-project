@@ -129,6 +129,24 @@ describe("route guarding", () => {
     expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
   });
 
+  it("opens the resident incidence creation view with a return link", () => {
+    renderAs("resident", "/resident/incidences/new");
+
+    expect(
+      screen.getByRole("heading", { name: "Maintenance", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/resident/incidences",
+    );
+  });
+
+  it("blocks non-residents from the incidence creation view", () => {
+    renderAs("manager", "/resident/incidences/new");
+
+    expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
+  });
+
   it("opens resident and administrator subsections directly", () => {
     const resident = renderAs("resident", "/resident/bills");
     expect(
