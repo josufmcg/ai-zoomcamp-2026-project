@@ -40,11 +40,17 @@ router = APIRouter(tags=["assignments"])
 ManagerUser = Annotated[User, Depends(require_role(UserRole.MANAGER, UserRole.ADMINISTRATOR))]
 
 
+def _escape_like(value: str) -> str:
+    """Escape the ``LIKE`` wildcards so a search term matches literally."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @router.get("/residents", response_model=list[UserRead])
 def list_residents(
     _manager: ManagerUser,
     session: Annotated[Session, Depends(get_db)],
     is_active: Annotated[bool | None, Query()] = None,
+    search: Annotated[str | None, Query(max_length=200)] = None,
 ) -> list[User]:
     """List resident accounts so a manager can pick whom to assign.
 
@@ -52,10 +58,27 @@ def list_residents(
     response uses :class:`~app.schemas.auth.UserRead`, so a password hash can
     never leak. ``is_active`` optionally filters to active or deactivated
     residents; by default every resident is listed.
+
+    ``search`` narrows the directory to residents whose email or name contains
+    the given text, case-insensitively. The manager picker uses it so a firm
+    with thousands of residents never has to ship the whole directory to the
+    browser just to find one person.
     """
     statement = select(User).where(User.role == UserRole.RESIDENT)
     if is_active is not None:
         statement = statement.where(User.is_active == is_active)
+    if search is not None and search.strip():
+        # ``ilike`` is case-insensitive on PostgreSQL and lowers both sides on
+        # SQLite, so one predicate covers both backends. The wildcards are
+        # escaped so a literal ``%`` or ``_`` in the query cannot widen the
+        # match.
+        pattern = f"%{_escape_like(search.strip())}%"
+        statement = statement.where(
+            or_(
+                User.email.ilike(pattern, escape="\\"),
+                User.full_name.ilike(pattern, escape="\\"),
+            )
+        )
     return list(session.scalars(statement.order_by(User.email)).all())
 
 

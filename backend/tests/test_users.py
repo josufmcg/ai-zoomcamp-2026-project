@@ -24,12 +24,12 @@ def _create(
     email: str = "new.manager@efinges.test",
     password: str = NEW_PASSWORD,
     role: str = "manager",
+    full_name: str | None = None,
 ):
-    return client.post(
-        "/users",
-        json={"email": email, "password": password, "role": role},
-        headers=headers,
-    )
+    body: dict[str, object] = {"email": email, "password": password, "role": role}
+    if full_name is not None:
+        body["full_name"] = full_name
+    return client.post("/users", json=body, headers=headers)
 
 
 # --- Access control ---------------------------------------------------------
@@ -47,8 +47,54 @@ def test_administrator_creates_a_user(
     assert response.status_code == 201
     body = response.json()
     assert body["email"] == "new.manager@efinges.test"
+    assert body["full_name"] is None
     assert body["role"] == "manager"
     assert body["is_active"] is True
+
+
+def test_administrator_creates_a_user_with_a_name(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    admin = create_user("admin@efinges.test", role=UserRole.ADMINISTRATOR)
+
+    response = _create(api_client, auth_token(admin), full_name="  Ana Alonso  ")
+
+    assert response.status_code == 201
+    assert response.json()["full_name"] == "Ana Alonso"
+
+
+def test_a_blank_name_is_stored_as_no_name(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """An empty name has one representation, so the picker never shows blanks."""
+    admin = create_user("admin@efinges.test", role=UserRole.ADMINISTRATOR)
+
+    response = _create(api_client, auth_token(admin), full_name="   ")
+
+    assert response.status_code == 201
+    assert response.json()["full_name"] is None
+
+
+def test_administrator_sets_a_name_on_an_existing_account(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    admin = create_user("admin@efinges.test", role=UserRole.ADMINISTRATOR)
+    resident = create_user("resident@efinges.test")
+
+    response = api_client.patch(
+        f"/users/{resident.id}",
+        json={"full_name": "Ana Alonso"},
+        headers=auth_token(admin),
+    )
+
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "Ana Alonso"
 
 
 def test_the_password_hash_is_never_returned(

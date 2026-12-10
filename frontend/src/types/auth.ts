@@ -20,6 +20,8 @@ export const USER_ROLES: readonly UserRole[] = [
 export interface User {
   id: number;
   email: string;
+  /** Display name, or `null` when the account was seeded without one. */
+  full_name: string | null;
   role: UserRole;
   is_active: boolean;
 }
@@ -46,7 +48,20 @@ export function isUser(value: unknown): value is User {
   return (
     typeof candidate.id === "number" &&
     typeof candidate.email === "string" &&
+    (candidate.full_name === null || typeof candidate.full_name === "string") &&
     typeof candidate.is_active === "boolean" &&
     isUserRole(candidate.role)
   );
+}
+
+/**
+ * Human-readable name for a user, falling back to the email address.
+ *
+ * Accounts seeded from a directory may have no name, so every screen that
+ * shows a person goes through this helper rather than reading `full_name`
+ * directly.
+ */
+export function userDisplayName(user: Pick<User, "email" | "full_name">): string {
+  const name = user.full_name?.trim();
+  return name ? name : user.email;
 }

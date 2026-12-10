@@ -416,8 +416,9 @@ test layout in detail.
 The backend uses SQLAlchemy 2.0 with Alembic migrations. The property hierarchy
 is Community → Building → Unit (apartment, garage, or storage), with shared
 tags that managers can attach to buildings and units. The `users` table stores
-accounts with a role of `administrator`, `manager`, or `resident`;
-`unit_assignments` links each resident to the units they own or rent; and
+accounts with a role of `administrator`, `manager`, or `resident` and an
+optional display name (`full_name`), which the manager screens show and search
+by; `unit_assignments` links each resident to the units they own or rent; and
 `manager_assignments` records which communities each manager is responsible
 for. Bills, incidences with comment threads, and initiatives with per-unit
 votes are stored alongside them.
@@ -462,6 +463,14 @@ those links through `/assignments` (list, create, remove), while a resident
 reads their own units through `GET /auth/me/units`. A unit has at most one
 resident at a time, so assigning the same unit twice returns 409. See
 `backend/README.md` for the endpoint table.
+
+The manager assignment form picks the resident and the unit with a searchable
+typeahead instead of a plain dropdown, so a firm with thousands of residents
+stays usable. The resident picker searches the server through
+`GET /residents?search=…`, which matches the email or the display name
+case-insensitively; the unit picker filters the already-loaded list in the
+browser. Accounts created without a name fall back to the email address
+everywhere a person is shown.
 
 ## What the API covers
 

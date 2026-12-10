@@ -35,9 +35,12 @@ from app.models import (
 )
 from scripts.seed_demo import (
     ADMIN_EMAIL,
+    ADMIN_NAME,
     DEMO_PASSWORD,
     MANAGER_EMAIL,
+    MANAGER_NAME,
     RESIDENT_EMAILS,
+    RESIDENT_NAMES,
     run,
 )
 
@@ -93,6 +96,11 @@ def test_seed_creates_the_full_demo_scenario(database: Database) -> None:
 
         emails = set(session.scalars(select(User.email)).all())
         assert emails == {ADMIN_EMAIL, MANAGER_EMAIL, *RESIDENT_EMAILS}
+
+        # Every demo account carries a display name, so the manager assignment
+        # picker can be searched by name as well as by email.
+        names = set(session.scalars(select(User.full_name)).all())
+        assert names == {ADMIN_NAME, MANAGER_NAME, *RESIDENT_NAMES}
 
 
 def test_seed_is_idempotent(database: Database) -> None:

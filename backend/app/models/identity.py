@@ -58,12 +58,17 @@ class User(Base):
     Passwords are stored as an Argon2 hash, never in clear text. The role is
     restricted to administrator, manager, or resident both in Python (the
     :class:`UserRole` enum) and in the database.
+
+    ``full_name`` is optional: accounts are seeded from the firm's own
+    directory, which may only supply an email. It exists so the manager screens
+    can show and search a person by name instead of an address.
     """
 
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
+    full_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[UserRole] = enum_column(UserRole, "user_role")
     is_active: Mapped[bool] = mapped_column(
@@ -88,7 +93,10 @@ class User(Base):
     )
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid
-        return f"User(id={self.id!r}, email={self.email!r}, role={self.role.value!r})"
+        return (
+            f"User(id={self.id!r}, email={self.email!r}, "
+            f"full_name={self.full_name!r}, role={self.role.value!r})"
+        )
 
 
 class UnitAssignment(Base):

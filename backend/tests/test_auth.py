@@ -80,6 +80,7 @@ def test_me_returns_the_current_user_without_the_password(
     assert response.json() == {
         "id": user.id,
         "email": "admin@efinges.test",
+        "full_name": None,
         "role": "administrator",
         "is_active": True,
     }

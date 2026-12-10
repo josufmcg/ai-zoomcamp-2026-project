@@ -27,6 +27,7 @@ export function makeUser(role: UserRole, overrides: Partial<User> = {}): User {
   return {
     id: overrides.id ?? 1,
     email: overrides.email ?? `${role}@efinges.test`,
+    full_name: overrides.full_name ?? null,
     role,
     is_active: overrides.is_active ?? true,
   };

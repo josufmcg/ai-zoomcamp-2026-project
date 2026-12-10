@@ -637,6 +637,71 @@ def test_resident_directory_requires_a_token(api_client: TestClient) -> None:
     assert api_client.get("/residents").status_code == 401
 
 
+def test_resident_directory_search_matches_email_or_name(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    login: Callable[[str], str],
+) -> None:
+    """The picker narrows the directory by email or name, case-insensitively."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    create_user("ana@efinges.test", full_name="Ana Alonso")
+    create_user("bea@efinges.test", full_name="Bea Bermejo")
+    token = login(manager.email)
+
+    by_name = api_client.get("/residents?search=alonso", headers=auth_header(token))
+    by_email = api_client.get("/residents?search=BEA@", headers=auth_header(token))
+
+    assert [row["email"] for row in by_name.json()] == ["ana@efinges.test"]
+    assert [row["email"] for row in by_email.json()] == ["bea@efinges.test"]
+
+
+def test_resident_directory_search_ignores_a_blank_term(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    login: Callable[[str], str],
+) -> None:
+    """A whitespace-only term is treated as no filter, not as a match-nothing."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    create_user("ana@efinges.test", full_name="Ana Alonso")
+    create_user("bea@efinges.test")
+
+    response = api_client.get("/residents?search=%20%20", headers=auth_header(login(manager.email)))
+
+    assert response.status_code == 200
+    assert len(response.json()) == 2
+
+
+def test_resident_directory_search_treats_wildcards_literally(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    login: Callable[[str], str],
+) -> None:
+    """A ``%`` in the term must not widen the match to every resident."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    create_user("ana@efinges.test")
+    create_user("bea@efinges.test")
+
+    response = api_client.get("/residents?search=%25", headers=auth_header(login(manager.email)))
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+def test_resident_directory_search_still_excludes_other_roles(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    login: Callable[[str], str],
+) -> None:
+    """Searching never widens the directory beyond residents."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    create_user("other-manager@efinges.test", role=UserRole.MANAGER, full_name="Ana Manager")
+    create_user("ana@efinges.test", full_name="Ana Alonso")
+
+    response = api_client.get("/residents?search=ana", headers=auth_header(login(manager.email)))
+
+    assert [row["email"] for row in response.json()] == ["ana@efinges.test"]
+
+
 # --- The helper reused by later tasks ---------------------------------------
 
 

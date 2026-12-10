@@ -18,10 +18,13 @@
 import { useCallback, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 
+import { Combobox } from "../../components/Combobox";
+import type { ComboboxOption } from "../../components/comboboxOptions";
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
 import { assignmentApi, propertyApi } from "../../services";
 import type { Assignment } from "../../types/assignment";
+import { userDisplayName } from "../../types/auth";
 import type {
   Building,
   Community,
@@ -83,9 +86,12 @@ function AssignmentRow({
     >
       <div>
         <p className="font-medium text-slate-900 dark:text-slate-100">
-          {assignment.user.email}
+          {userDisplayName(assignment.user)}
         </p>
         <p className="text-sm text-slate-600 dark:text-slate-400">
+          {assignment.user.full_name
+            ? `${assignment.user.email} · `
+            : ""}
           {assignment.unit.identifier} ({t(unitTypeLabel(assignment.unit.unit_type))})
         </p>
         {error && (
@@ -266,11 +272,12 @@ export function NewAssignmentSection({
   onCreated: () => void;
 }) {
   const { t } = useI18n();
+  const [residentQuery, setResidentQuery] = useState("");
   const loadResidents = useCallback(
-    () => assignmentApi.listResidents(true),
-    [],
+    () => assignmentApi.listResidents(true, residentQuery || undefined),
+    [residentQuery],
   );
-  const residents = useAsync(loadResidents);
+  const residents = useAsync(loadResidents, [residentQuery]);
   const loadUnits = useCallback(() => propertyApi.listUnits(), []);
   const units = useAsync<Unit[]>(loadUnits);
 
@@ -281,8 +288,24 @@ export function NewAssignmentSection({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const residentOptions = useMemo(() => residents.data ?? [], [residents.data]);
-  const unitOptions = useMemo(() => units.data ?? [], [units.data]);
+  const residentOptions = useMemo<ComboboxOption[]>(
+    () =>
+      (residents.data ?? []).map((resident) => ({
+        value: String(resident.id),
+        label: userDisplayName(resident),
+        hint: resident.full_name ? resident.email : undefined,
+      })),
+    [residents.data],
+  );
+  const unitOptions = useMemo<ComboboxOption[]>(
+    () =>
+      (units.data ?? []).map((unit) => ({
+        value: String(unit.id),
+        label: unit.identifier,
+        hint: t(unitTypeLabel(unit.unit_type)),
+      })),
+    [units.data, t],
+  );
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -329,38 +352,24 @@ export function NewAssignmentSection({
         className="mb-5 grid gap-3 rounded-md border border-slate-200 p-4 sm:grid-cols-3 dark:border-slate-700"
         onSubmit={handleSubmit}
       >
-        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
-          {t("Resident")}
-          <select
-            aria-label={t("Resident")}
-            value={userId}
-            onChange={(event) => setUserId(event.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-          >
-            <option value="">{t("Select a resident…")}</option>
-            {residentOptions.map((resident) => (
-              <option key={resident.id} value={resident.id}>
-                {resident.email}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
-          {t("Property")}
-          <select
-            aria-label={t("Property")}
-            value={unitId}
-            onChange={(event) => setUnitId(event.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
-          >
-            <option value="">{t("Select a property…")}</option>
-            {unitOptions.map((unit) => (
-              <option key={unit.id} value={unit.id}>
-                {unit.identifier} ({t(unitTypeLabel(unit.unit_type))})
-              </option>
-            ))}
-          </select>
-        </label>
+        <Combobox
+          label="Resident"
+          placeholder="Search residents by name or email…"
+          emptyMessage="No residents match your search."
+          options={residentOptions}
+          value={userId}
+          onChange={setUserId}
+          onQueryChange={setResidentQuery}
+          loading={residents.loading}
+        />
+        <Combobox
+          label="Property"
+          placeholder="Search properties…"
+          emptyMessage="No properties match your search."
+          options={unitOptions}
+          value={unitId}
+          onChange={setUnitId}
+        />
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
           {t("Ownership")}
           <select
