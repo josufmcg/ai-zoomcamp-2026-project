@@ -121,6 +121,16 @@ Create a new migration after changing the models:
 uv run alembic revision --autogenerate -m "describe the change"
 ```
 
+New migration filenames in both Alembic environments begin with their creation
+date (`YYYYMMDD`), followed by the revision ID and slug. The existing migration
+filenames and revision IDs are left unchanged; Alembic's `down_revision` chain,
+not filename order, determines migration dependencies. For control-plane
+migrations, use:
+
+```bash
+uv run alembic -c alembic_control.ini revision -m "describe the change"
+```
+
 Development and tests use separate databases. `DATABASE_URL` is used by the
 running application and by Alembic; `TEST_DATABASE_URL` is used by the test
 suite and defaults to an in-memory SQLite database that is created fresh for
