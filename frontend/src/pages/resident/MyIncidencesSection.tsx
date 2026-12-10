@@ -13,7 +13,7 @@
  * Task 27 adds a filter row: a text search, a status selector, a unit selector,
  * a creation-date range, and a sort order. The status, text, and date filters
  * travel to `GET /incidences`; the unit selector and sort are applied in memory
- * by {@link ./incidenceFilter}.
+ * by {@link ../incidenceFilter}.
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
@@ -36,7 +36,7 @@ import {
   unitsOfIncidences,
   type IncidenceFilters,
   type IncidenceSort,
-} from "./incidenceFilter";
+} from "../incidenceFilter";
 import { formatDateTime } from "../format";
 import {
   AsyncSection,

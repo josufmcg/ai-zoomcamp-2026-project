@@ -37,19 +37,35 @@ def _load_user(session: Session, user_id: int) -> User:
     return user
 
 
+def _like_pattern(value: str) -> str:
+    """Build a case-insensitive ``LIKE`` pattern, escaping the wildcards.
+
+    A text search is free text, so a literal ``%`` or ``_`` typed by the user
+    must match itself rather than act as a wildcard.
+    """
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 @router.get("", response_model=list[UserRead])
 def list_users(
     _admin: AdminUser,
     session: Annotated[Session, Depends(get_db)],
     role: Annotated[UserRole | None, Query()] = None,
     is_active: Annotated[bool | None, Query()] = None,
+    q: Annotated[str | None, Query()] = None,
 ) -> list[User]:
-    """List accounts, optionally filtered by role or activation state."""
+    """List accounts, optionally filtered by role, activation state, or email.
+
+    ``q`` matches the email case-insensitively. Every filter combines with AND.
+    """
     statement = select(User).order_by(User.email)
     if role is not None:
         statement = statement.where(User.role == role)
     if is_active is not None:
         statement = statement.where(User.is_active == is_active)
+    if q is not None and q.strip():
+        statement = statement.where(User.email.ilike(_like_pattern(q.strip()), escape="\\"))
     return list(session.scalars(statement).all())
 
 

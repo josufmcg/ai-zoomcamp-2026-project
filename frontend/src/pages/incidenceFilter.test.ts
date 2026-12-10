@@ -1,8 +1,8 @@
-/** Incidence filter tests (backlog task 27). */
+/** Incidence filter tests (backlog tasks 27 and 32). */
 
 import { describe, expect, it } from "vitest";
 
-import type { Incidence } from "../../types/maintenance";
+import type { Incidence } from "../types/maintenance";
 import {
   applyIncidenceFilters,
   emptyIncidenceFilters,

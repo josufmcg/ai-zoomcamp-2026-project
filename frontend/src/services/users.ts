@@ -13,6 +13,8 @@ import type { User, UserRole } from "../types/auth";
 export interface ListUsersParams {
   role?: UserRole;
   isActive?: boolean;
+  /** Case-insensitive substring of the account email. */
+  query?: string;
 }
 
 /** Request body for {@link createUser}. */
@@ -34,10 +36,10 @@ export interface UserUpdate {
   password?: string;
 }
 
-/** List accounts, optionally filtered by role or activation state. */
+/** List accounts, optionally filtered by role, activation state, or email. */
 export function listUsers(params: ListUsersParams = {}): Promise<User[]> {
   return api.get<User[]>("/users", {
-    query: { role: params.role, is_active: params.isActive },
+    query: { role: params.role, is_active: params.isActive, q: params.query },
   });
 }
 

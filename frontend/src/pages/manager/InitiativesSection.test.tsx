@@ -145,4 +145,140 @@ describe("InitiativesSection", () => {
       screen.getByRole("link", { name: "New initiative" }),
     ).toHaveAttribute("href", "/manager/initiatives/new");
   });
+
+  it("sends the state and text filters to the API", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi();
+    renderWithProviders(
+      <InitiativesSection />,
+      makeSession("manager"),
+      "/manager/initiatives",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toBeInTheDocument(),
+    );
+
+    await user.selectOptions(screen.getByLabelText("Filter by state"), "open");
+    await user.type(
+      screen.getByLabelText("Search by title or description"),
+      "bike",
+    );
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) => {
+          const url = String(input);
+          return url.includes("is_open=true") && url.includes("q=bike");
+        }),
+      ).toBe(true),
+    );
+  });
+
+  it("filters by eligible scope in memory", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi();
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = (init?.method ?? "GET").toUpperCase();
+      if (url.includes("/initiatives")) {
+        return jsonResponse([
+          {
+            id: 1,
+            title: "Bike racks",
+            description: "Two racks.",
+            opens_at: "2026-01-01",
+            closes_at: "2026-12-31",
+            is_open: true,
+            scope: {
+              community_ids: [1],
+              building_ids: [],
+              unit_types: [],
+              tag_ids: [],
+            },
+            created_by_id: 2,
+            options: [],
+          },
+          {
+            id: 2,
+            title: "New benches",
+            description: "Benches.",
+            opens_at: "2026-01-01",
+            closes_at: "2026-12-31",
+            is_open: true,
+            scope: {
+              community_ids: [2],
+              building_ids: [],
+              unit_types: [],
+              tag_ids: [],
+            },
+            created_by_id: 2,
+            options: [],
+          },
+        ]);
+      }
+      if (url.includes("/communities")) {
+        return jsonResponse(COMMUNITIES);
+      }
+      if (url.includes("/buildings")) {
+        return jsonResponse(BUILDINGS);
+      }
+      if (url.includes("/tags")) {
+        return jsonResponse(TAGS);
+      }
+      throw new Error(`Unexpected request to ${method} ${url}`);
+    });
+
+    renderWithProviders(
+      <InitiativesSection />,
+      makeSession("manager"),
+      "/manager/initiatives",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toHaveTextContent(
+        "2 initiatives match.",
+      ),
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText("Filter by eligible scope"),
+      "community:1",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toHaveTextContent(
+        "1 initiative matches.",
+      ),
+    );
+    expect(screen.getByTestId("initiative-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("initiative-2")).not.toBeInTheDocument();
+  });
+
+  it("clears every filter", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <InitiativesSection />,
+      makeSession("manager"),
+      "/manager/initiatives",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by state"), "closed");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Filter by state")).toHaveValue("all"),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -13,6 +13,7 @@ community, and a resident needs the unit to be one of theirs.
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -77,14 +78,16 @@ def list_bills(
     q: Annotated[str | None, Query()] = None,
     due_from: Annotated[date | None, Query()] = None,
     due_to: Annotated[date | None, Query()] = None,
+    min_amount: Annotated[Decimal | None, Query()] = None,
+    max_amount: Annotated[Decimal | None, Query()] = None,
 ) -> list[BillRead]:
     """List bills visible to the caller, optionally filtered.
 
     Residents only see bills for their own units. ``status`` filters on the
     computed status, so ``status=overdue`` returns pending bills past their
     due date without changing anything in the database. ``q`` matches the
-    description case-insensitively, and ``due_from``/``due_to`` bound the due
-    date inclusively.
+    description case-insensitively, ``due_from``/``due_to`` bound the due date
+    inclusively, and ``min_amount``/``max_amount`` bound the amount inclusively.
     """
     today = date.today()
     statement = (
@@ -113,6 +116,10 @@ def list_bills(
         statement = statement.where(Bill.due_date >= due_from)
     if due_to is not None:
         statement = statement.where(Bill.due_date <= due_to)
+    if min_amount is not None:
+        statement = statement.where(Bill.amount >= min_amount)
+    if max_amount is not None:
+        statement = statement.where(Bill.amount <= max_amount)
 
     bills = list(session.scalars(statement).all())
     responses = [BillRead.from_bill(bill, today=today) for bill in bills]

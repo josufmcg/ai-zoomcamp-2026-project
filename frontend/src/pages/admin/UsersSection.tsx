@@ -35,6 +35,12 @@ import {
   validateUserDraft,
   type UserDraft,
 } from "./userForm";
+import {
+  sortUsers,
+  USER_SORTS,
+  userSortLabel,
+  type UserSort,
+} from "./userFilter";
 
 function translateUserProblem(
   problem: string,
@@ -300,6 +306,8 @@ export function UsersSection() {
   const [activeFilter, setActiveFilter] = useState<"" | "active" | "inactive">(
     "",
   );
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<UserSort>("email");
 
   const loadUsers = useCallback(
     () =>
@@ -309,13 +317,23 @@ export function UsersSection() {
           activeFilter === ""
             ? undefined
             : activeFilter === "active",
+        query: query.trim() || undefined,
       }),
-    [roleFilter, activeFilter],
+    [roleFilter, activeFilter, query],
   );
-  const users = useAsync<User[]>(loadUsers, [roleFilter, activeFilter]);
+  const users = useAsync<User[]>(loadUsers, [roleFilter, activeFilter, query]);
 
   const actorId = actor?.id ?? -1;
   const rows = useMemo(() => users.data ?? [], [users.data]);
+  const visible = useMemo(() => sortUsers(rows, sort), [rows, sort]);
+  const filtersActive =
+    roleFilter !== "" || activeFilter !== "" || query.trim() !== "";
+
+  function clearFilters() {
+    setRoleFilter("");
+    setActiveFilter("");
+    setQuery("");
+  }
 
   return (
     <SectionCard
@@ -324,7 +342,17 @@ export function UsersSection() {
     >
       <NewUserForm onCreated={users.reload} />
 
-      <div className="mb-4 flex flex-wrap items-end gap-3">
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Search by email")}
+          <input
+            type="search"
+            aria-label={t("Search by email")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+          />
+        </label>
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
           {t("Filter by role")}
           <select
@@ -358,14 +386,50 @@ export function UsersSection() {
             <option value="inactive">{t("Inactive")}</option>
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Sort by")}
+          <select
+            aria-label={t("Sort by")}
+            value={sort}
+            onChange={(event) => setSort(event.target.value as UserSort)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+          >
+            {USER_SORTS.map((option) => (
+              <option key={option} value={option}>
+                {t(userSortLabel(option))}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p
+          className="text-sm text-slate-600 dark:text-slate-400"
+          data-testid="user-match-count"
+        >
+          {visible.length === 1
+            ? t("{{count}} account matches.", { count: visible.length })
+            : t("{{count}} accounts match.", { count: visible.length })}
+        </p>
+        {filtersActive && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {t("Clear filters")}
+          </button>
+        )}
       </div>
 
       <AsyncSection
         state={users}
         emptyMessage="No accounts match the current filters."
+        isEmpty={() => visible.length === 0}
         render={() => (
           <ul className="flex flex-col gap-3" data-testid="user-list">
-            {rows.map((row) => (
+            {visible.map((row) => (
               <UserRow
                 key={row.id}
                 user={row}

@@ -1322,9 +1322,9 @@ paths:
 
         due date without changing anything in the database. ``q`` matches the
 
-        description case-insensitively, and ``due_from``/``due_to`` bound the due
+        description case-insensitively, ``due_from``/``due_to`` bound the due date
 
-        date inclusively.'
+        inclusively, and ``min_amount``/``max_amount`` bound the amount inclusively.'
       operationId: list_bills_bills_get
       parameters:
       - in: query
@@ -1369,6 +1369,24 @@ paths:
             type: string
           - type: 'null'
           title: Due To
+      - in: query
+        name: min_amount
+        required: false
+        schema:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Min Amount
+      - in: query
+        name: max_amount
+        required: false
+        schema:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Max Amount
       responses:
         '200':
           content:
@@ -2783,7 +2801,10 @@ paths:
       - properties
   /users:
     get:
-      description: List accounts, optionally filtered by role or activation state.
+      description: 'List accounts, optionally filtered by role, activation state, or email.
+
+
+        ``q`` matches the email case-insensitively. Every filter combines with AND.'
       operationId: list_users_users_get
       parameters:
       - in: query
@@ -2802,6 +2823,14 @@ paths:
           - type: boolean
           - type: 'null'
           title: Is Active
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
       responses:
         '200':
           content:

@@ -23,6 +23,10 @@ export interface ListBillsParams {
   dueFrom?: string;
   /** Inclusive upper bound on the due date (`YYYY-MM-DD`). */
   dueTo?: string;
+  /** Inclusive lower bound on the amount, as a decimal string. */
+  minAmount?: string;
+  /** Inclusive upper bound on the amount, as a decimal string. */
+  maxAmount?: string;
 }
 
 /** Request body for {@link createBill}. */
@@ -43,6 +47,8 @@ export function listBills(params: ListBillsParams = {}): Promise<Bill[]> {
       q: params.query,
       due_from: params.dueFrom,
       due_to: params.dueTo,
+      min_amount: params.minAmount,
+      max_amount: params.maxAmount,
     },
   });
 }

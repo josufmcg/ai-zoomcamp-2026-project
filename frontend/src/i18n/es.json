@@ -313,5 +313,16 @@
   "Filter by community": "Filtrar por comunidad",
   "All communities": "Todas las comunidades",
   "{{count}} assignment matches.": "{{count}} asignación coincide.",
-  "{{count}} assignments match.": "{{count}} asignaciones coinciden."
+  "{{count}} assignments match.": "{{count}} asignaciones coinciden.",
+  "Minimum amount": "Importe mínimo",
+  "Maximum amount": "Importe máximo",
+  "Filter by state": "Filtrar por estado",
+  "All states": "Todos los estados",
+  "Filter by eligible scope": "Filtrar por alcance elegible",
+  "Any eligible scope": "Cualquier alcance elegible",
+  "Search by email": "Buscar por correo",
+  "Email (A–Z)": "Correo (A–Z)",
+  "Newest first": "Más recientes primero",
+  "{{count}} account matches.": "{{count}} cuenta coincide.",
+  "{{count}} accounts match.": "{{count}} cuentas coinciden."
 }

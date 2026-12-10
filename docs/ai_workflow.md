@@ -824,3 +824,143 @@ frontend suite passed (283 tests across 30 files), the full backend unit suite
 passed (392 tests), Ruff check and format check passed, ESLint passed, TypeScript
 checking passed, the production Vite build passed, and `openapi-check` confirmed
 `openapi.yaml` matches the backend schema.
+
+## Manager bill list filters (backlog task 31)
+
+**Prompt.** "do all the pending tasks" — continue through the remaining Phase F
+tasks without stopping for a commit between each.
+
+**Context.** `AGENTS.md`, backlog task 31, the manager bills screen and its
+tests, the bill router and its tests, the frontend bill service, and the English
+and Spanish translation dictionaries.
+
+**Review.** Task 31 adds a filter row to the manager bills list: a status
+selector, a property selector, a description search, an amount range, and a
+due-date range. Every filter travels to `GET /bills` as a query parameter — the
+existing `status` and `unit_id` plus new `q`, `min_amount`, `max_amount`,
+`due_from`, and `due_to` — because a manager's bill history grows without bound.
+The amount bounds are passed through as the manager typed them and parsed into a
+`Decimal` by the backend, so money never becomes a float; a half-typed value is
+dropped rather than sent, so it cannot turn into a 422. `openapi.yaml` was
+re-exported with `make openapi` and the frontend client updated to match.
+
+**Verification.** The focused tests passed (17 tests across 2 files), the full
+frontend suite passed (292 tests across 31 files), the full backend unit suite
+passed (395 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.
+
+## Manager incidence list filters (backlog task 32)
+
+**Prompt.** "do all the pending tasks" — continue through the remaining Phase F
+tasks.
+
+**Context.** `AGENTS.md`, backlog task 32, the manager incidence screen and its
+tests, the shared incidence filter module added in task 27, and the English and
+Spanish translation dictionaries.
+
+**Review.** Task 32 replaces the manager's status buttons with the same filter
+row the resident screen uses: a text search, a status selector, a unit selector,
+a creation-date range, and a sort order. No backend change was needed, because
+task 27 already added `q`, `created_from`, and `created_to` to `GET /incidences`
+and the endpoint scopes the response by role. The filter module was therefore
+moved from `pages/resident/` to `pages/` and shared by both screens, since the
+filter set is identical and only the list's scope differs. The old status-button
+test was rewritten for the selector, and the empty message now comes from the
+shared match count rather than a per-status string.
+
+**Verification.** The focused tests passed (26 tests across 3 files), the full
+frontend suite passed (295 tests across 31 files), the full backend unit suite
+passed (395 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` still matches the backend schema.
+
+## Manager initiative list filters (backlog task 33)
+
+**Prompt.** "do all the pending tasks" — continue through the remaining Phase F
+tasks.
+
+**Context.** `AGENTS.md`, backlog task 33, the manager initiatives screen and its
+tests, the governance router and its tests, the frontend governance service, and
+the English and Spanish translation dictionaries.
+
+**Review.** Task 33 adds a filter row to the manager initiatives list: an
+open/closed/all selector, a text search over the title and description, and a
+scope filter over communities, buildings, unit types, and tags. The state and
+text filters travel to `GET /initiatives` as the existing `is_open` plus the `q`
+added in task 28; the scope filter is applied in memory against each initiative's
+stored scope, because the endpoint has no scope parameter. No backend change was
+needed, so `openapi.yaml` is untouched.
+
+During review, the first scope implementation treated *any* empty scope key as
+matching every value. That made the filter nearly useless — an initiative
+restricted to one community says nothing about tags, so it matched every tag
+filter. The rule was corrected to match only when the scope explicitly names the
+value, or when the scope is *entirely* empty (which genuinely means "every
+unit"). The tests were rewritten to pin both behaviours, including the case where
+only the every-unit initiative survives.
+
+**Verification.** The focused tests passed (20 tests across 2 files), the full
+frontend suite passed (311 tests across 32 files), the full backend unit suite
+passed (395 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` still matches the backend schema.
+
+## Administrator user list filters (backlog task 34)
+
+**Prompt.** "do all the pending tasks" — continue through the remaining Phase F
+tasks.
+
+**Context.** `AGENTS.md`, backlog task 34, the administrator users screen and its
+tests, the users router and its tests, the frontend user service, and the English
+and Spanish translation dictionaries.
+
+**Review.** Task 34 keeps the existing role and status selectors and adds an
+email search and a sort order (email, role, or newest first). The email search
+travels to `GET /users` as a new `q` query parameter; the sort is applied in
+memory. The search escapes `%` and `_` so a typed wildcard matches itself.
+`openapi.yaml` was re-exported with `make openapi` and the frontend client
+updated to match. The "newest first" order sorts by id descending, because the
+API exposes no creation timestamp and ids are assigned in creation order; the
+role order follows the navigation order (administrator, manager, resident).
+
+**Verification.** The focused tests passed (17 tests across 2 files), the full
+frontend suite passed (321 tests across 33 files), the full backend unit suite
+passed (398 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.
+
+## Administrator global overview filters (backlog task 35)
+
+**Prompt.** "do all the pending tasks" — the last of the remaining Phase F tasks.
+
+**Context.** `AGENTS.md`, backlog task 35, the administrator global overview
+component and its tests, the frontend property service, and the English and
+Spanish translation dictionaries.
+
+**Review.** Task 35 adds a filter row to the administrator global overview: a
+community-name search, a building-name search, a unit-identifier search, a
+unit-type selector, and a tag selector. The administrator reads the whole firm
+through `GET /communities`, `GET /buildings`, and `GET /units`, so every filter
+is applied in memory while the tree is assembled — no API change was needed and
+`openapi.yaml` is untouched. A community or building left with no matching child
+is hidden, the match count reports the surviving units, and a "Clear filters"
+action appears once any filter is set. The existing "No buildings." and
+"No properties." notes are kept for the unfiltered case.
+
+**Verification.** The focused tests passed (21 tests across 2 files), the full
+frontend suite passed (339 tests across 34 files), the full backend unit suite
+passed (398 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` still matches the backend schema.
+
+## Phase F summary
+
+All eleven list views now have filters (backlog tasks 25 to 35). Five tasks were
+frontend-only (25, 29, 32, 33, 35) and six added query parameters to an existing
+list endpoint (26, 27, 28, 30, 31, 34), each re-exporting `openapi.yaml` with
+`make openapi`. The recurring decisions were: filter in memory when the list is
+bounded by the caller's own scope, filter server-side when it can grow without
+bound; escape `%` and `_` in every text search so a typed wildcard matches
+itself; keep sorts stable by breaking ties on a stable key; and hide a parent
+branch once a child filter leaves it empty.

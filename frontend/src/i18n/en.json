@@ -313,5 +313,16 @@
   "Filter by community": "Filter by community",
   "All communities": "All communities",
   "{{count}} assignment matches.": "{{count}} assignment matches.",
-  "{{count}} assignments match.": "{{count}} assignments match."
+  "{{count}} assignments match.": "{{count}} assignments match.",
+  "Minimum amount": "Minimum amount",
+  "Maximum amount": "Maximum amount",
+  "Filter by state": "Filter by state",
+  "All states": "All states",
+  "Filter by eligible scope": "Filter by eligible scope",
+  "Any eligible scope": "Any eligible scope",
+  "Search by email": "Search by email",
+  "Email (A–Z)": "Email (A–Z)",
+  "Newest first": "Newest first",
+  "{{count}} account matches.": "{{count}} account matches.",
+  "{{count}} accounts match.": "{{count}} accounts match."
 }

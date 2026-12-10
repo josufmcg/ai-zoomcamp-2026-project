@@ -1,15 +1,18 @@
 /**
- * Incidence filters for the resident and manager screens (backlog task 27).
+ * Incidence filters for the resident and manager screens (backlog tasks 27 and 32).
  *
  * The status, text, and creation-date filters travel to `GET /incidences` as
  * query parameters, so the server narrows the list before it is sent. The unit
  * selector and the sort order are applied in memory: the unit list is small and
  * the order is a presentation choice, so neither needs a round trip.
  *
+ * Both roles share this module because the filter set is identical; only the
+ * scope of the list differs, and that is decided by the backend.
+ *
  * The rules are pure functions so they can be unit tested without a component.
  */
 
-import type { Incidence, IncidenceStatus } from "../../types/maintenance";
+import type { Incidence, IncidenceStatus } from "../types/maintenance";
 
 /** The orders the incidence list can be sorted in. */
 export type IncidenceSort = "newest" | "oldest";
