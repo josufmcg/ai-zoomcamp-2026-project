@@ -271,5 +271,14 @@
   "{{name}} is larger than the {{limit}} limit.": "{{name}} supera el límite de {{limit}}.",
   "Unable to upload the file.": "No se pudo subir el archivo.",
   "Unable to remove the file.": "No se pudo eliminar el archivo.",
-  "Unable to download the file.": "No se pudo descargar el archivo."
+  "Unable to download the file.": "No se pudo descargar el archivo.",
+  "Search by identifier": "Buscar por identificador",
+  "Filter by type": "Filtrar por tipo",
+  "Filter by ownership": "Filtrar por titularidad",
+  "Filter by tag": "Filtrar por etiqueta",
+  "All ownership types": "Todas las titularidades",
+  "All tags": "Todas las etiquetas",
+  "Clear filters": "Borrar filtros",
+  "{{count}} property matches.": "{{count}} propiedad coincide.",
+  "{{count}} properties match.": "{{count}} propiedades coinciden."
 }

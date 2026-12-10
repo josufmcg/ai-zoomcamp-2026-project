@@ -271,5 +271,14 @@
   "{{name}} is larger than the {{limit}} limit.": "{{name}} is larger than the {{limit}} limit.",
   "Unable to upload the file.": "Unable to upload the file.",
   "Unable to remove the file.": "Unable to remove the file.",
-  "Unable to download the file.": "Unable to download the file."
+  "Unable to download the file.": "Unable to download the file.",
+  "Search by identifier": "Search by identifier",
+  "Filter by type": "Filter by type",
+  "Filter by ownership": "Filter by ownership",
+  "Filter by tag": "Filter by tag",
+  "All ownership types": "All ownership types",
+  "All tags": "All tags",
+  "Clear filters": "Clear filters",
+  "{{count}} property matches.": "{{count}} property matches.",
+  "{{count}} properties match.": "{{count}} properties match."
 }

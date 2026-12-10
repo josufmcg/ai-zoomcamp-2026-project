@@ -648,3 +648,31 @@ untouched. A focused test verifies the collapsed state and successful creation.
 **Verification.** The full frontend suite passed (197 tests across 25 files),
 the full ESLint run passed, TypeScript checking passed, and the production Vite
 build passed using the installed frontend binaries directly.
+
+## Resident property list filters (backlog task 25)
+
+**Prompt.** "I need to plan a task to add search filters in all views. […]
+Divide this task into one per view and create a plan to do it. Later on we will
+implement them step by step (I'll validate and commit every step after checking
+it)." Followed by "Good, continue" to start the first task.
+
+**Context.** `AGENTS.md`, the new Phase F in `docs/backlog.md`, the resident
+property screen and its API types, the existing `billFilter.ts` filter module
+and its tests as the established pattern, and the English and Spanish
+translation dictionaries.
+
+**Review.** Task 25 adds a filter row to the resident "My properties" list: an
+identifier search, a unit-type selector, an ownership selector, and a tag
+selector, plus a match count and a "Clear filters" action. The list comes from
+`GET /auth/me/units`, which is bounded by the resident's own assignments, so
+every filter is applied in memory by a new pure module `unitFilter.ts` and no
+request is repeated per keystroke. The tag selector only offers labels that
+appear on the resident's own units, so a selection can never produce an empty
+list. No API, backend, or `openapi.yaml` change was needed. During review, the
+first test run counted the tag `<li>` elements as units; the assertion was
+scoped to the unit rows and each row gained a `unit-{id}` test id.
+
+**Verification.** The focused tests passed (24 tests across 2 files), the full
+frontend suite passed (221 tests across 27 files), the full ESLint run passed,
+TypeScript checking passed, and the production Vite build passed using the
+installed frontend binaries directly.
