@@ -570,3 +570,23 @@ guard. No API or backend behavior changed.
 the full ESLint run passed, TypeScript checking passed, and the production Vite
 build passed. The npm wrapper initially failed with a shim integrity error, so
 the installed test, lint, type-check, and build binaries were run directly.
+
+## Manager bill creation view
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the committed manager assignment
+creation-view change, the frontend route table and tests, manager bill screen
+and tests, shared section/page components, and English/Spanish translations.
+
+**Review.** The bill creation form was moved off the manager bill list to a
+manager-only `/manager/bills/new` view. The list links to that view; the form
+has a cancel link and returns to the list after successful creation. Bill
+listing, payment, and attachment behavior are preserved. Tests cover list
+compactness, create-and-return, and role guarding. No API or backend behavior
+changed.
+
+**Verification.** The full frontend suite passed (189 tests across 24 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed using the installed frontend binaries directly.

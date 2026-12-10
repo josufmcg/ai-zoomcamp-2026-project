@@ -7,7 +7,10 @@ import {
   NewAssignmentSection,
 } from "./manager/AssignmentsSection";
 import { InitiativesSection } from "./manager/InitiativesSection";
-import { ManagerBillsSection } from "./manager/ManagerBillsSection";
+import {
+  ManagerBillsSection,
+  NewBillSection,
+} from "./manager/ManagerBillsSection";
 import { ManagerIncidencesSection } from "./manager/ManagerIncidencesSection";
 import { MyBillsSection } from "./resident/MyBillsSection";
 import { MyIncidencesSection } from "./resident/MyIncidencesSection";
@@ -112,6 +115,21 @@ export function ManagerBillsPage() {
       description="Issue bills for your properties and keep payment statuses up to date."
     >
       <ManagerBillsSection />
+    </SectionPage>
+  );
+}
+
+export function ManagerBillCreatePage() {
+  const navigate = useNavigate();
+  return (
+    <SectionPage
+      title="New bill"
+      icon="bills"
+      description="Create a manual bill for a property you manage."
+    >
+      <NewBillSection
+        onCreated={() => navigate("/manager/bills", { replace: true })}
+      />
     </SectionPage>
   );
 }

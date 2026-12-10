@@ -93,6 +93,24 @@ describe("route guarding", () => {
     expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
   });
 
+  it("opens the manager bill creation view with a return link", () => {
+    renderAs("manager", "/manager/bills/new");
+
+    expect(
+      screen.getByRole("heading", { name: "New bill", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/manager/bills",
+    );
+  });
+
+  it("blocks non-managers from the bill creation view", () => {
+    renderAs("resident", "/manager/bills/new");
+
+    expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
+  });
+
   it("opens resident and administrator subsections directly", () => {
     const resident = renderAs("resident", "/resident/bills");
     expect(

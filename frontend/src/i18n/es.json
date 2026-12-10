@@ -128,6 +128,8 @@
   "No paid bills.": "No hay facturas pagadas.",
   "No overdue bills.": "No hay facturas vencidas.",
   "Issue a manual bill for a property you manage, and mark bills paid.": "Emite una factura manual para una propiedad que gestionas y marca las facturas como pagadas.",
+  "New bill": "Nueva factura",
+  "Create a manual bill for a property you manage.": "Crea una factura manual para una propiedad que gestionas.",
   "Mark paid": "Marcar como pagada",
   "Choose a property, an amount, a description, and a due date.": "Selecciona una propiedad e indica el importe, la descripción y la fecha de vencimiento.",
   "No bills have been issued for your properties.": "No se han emitido facturas para tus propiedades.",

@@ -31,6 +31,7 @@ import {
   AdminPropertiesPage,
   ManagerAssignmentCreatePage,
   ManagerAssignmentsPage,
+  ManagerBillCreatePage,
   ManagerBillsPage,
   ManagerIncidencesPage,
   ManagerInitiativesPage,
@@ -158,6 +159,14 @@ export default function App() {
           element={
             <RequireAuth roles={["manager"]}>
               <ManagerBillsPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/manager/bills/new"
+          element={
+            <RequireAuth roles={["manager"]}>
+              <ManagerBillCreatePage />
             </RequireAuth>
           }
         />
