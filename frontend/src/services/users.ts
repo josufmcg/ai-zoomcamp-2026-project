@@ -20,6 +20,7 @@ export interface ListUsersParams {
 /** Request body for {@link createUser}. */
 export interface UserCreate {
   email: string;
+  full_name?: string | null;
   password: string;
   role: UserRole;
 }
@@ -31,6 +32,7 @@ export interface UserCreate {
  * activation flag, or only the password. An omitted field is left unchanged.
  */
 export interface UserUpdate {
+  full_name?: string | null;
   role?: UserRole;
   is_active?: boolean;
   password?: string;

@@ -76,6 +76,16 @@ RESIDENT_EMAILS = (
     "carol@efinges.demo",
 )
 
+# Display names for the demo accounts. They exist so the manager assignment
+# picker can be searched by name as well as by email.
+ADMIN_NAME = "Ada Administrator"
+MANAGER_NAME = "Marta Manager"
+RESIDENT_NAMES = (
+    "Alice Alonso",
+    "Bob Bermejo",
+    "Carol Cabrera",
+)
+
 COMMUNITY_NAME = "Demo Riverside"
 BUILDING_A = "Block A"
 BUILDING_B = "Block B"
@@ -155,6 +165,7 @@ def _user(
     *,
     email: str,
     role: UserRole,
+    full_name: str | None = None,
 ) -> User:
     """Return the account with ``email``, creating it when missing."""
     existing = session.scalars(select(User).where(User.email == email)).one_or_none()
@@ -163,6 +174,7 @@ def _user(
         return existing
     user = User(
         email=email,
+        full_name=full_name,
         hashed_password=hash_password(DEMO_PASSWORD),
         role=role,
         is_active=True,
@@ -455,11 +467,29 @@ def run(database: Database, *, reset: bool = False) -> SeedSummary:
         if reset:
             _reset_demo(session)
 
-        admin = _user(session, summary, email=ADMIN_EMAIL, role=UserRole.ADMINISTRATOR)
-        manager = _user(session, summary, email=MANAGER_EMAIL, role=UserRole.MANAGER)
+        admin = _user(
+            session,
+            summary,
+            email=ADMIN_EMAIL,
+            role=UserRole.ADMINISTRATOR,
+            full_name=ADMIN_NAME,
+        )
+        manager = _user(
+            session,
+            summary,
+            email=MANAGER_EMAIL,
+            role=UserRole.MANAGER,
+            full_name=MANAGER_NAME,
+        )
         residents = [
-            _user(session, summary, email=email, role=UserRole.RESIDENT)
-            for email in RESIDENT_EMAILS
+            _user(
+                session,
+                summary,
+                email=email,
+                role=UserRole.RESIDENT,
+                full_name=full_name,
+            )
+            for email, full_name in zip(RESIDENT_EMAILS, RESIDENT_NAMES, strict=True)
         ]
 
         tags = {

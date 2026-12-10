@@ -23,6 +23,7 @@ function makeAssignment(
     user: overrides.user ?? {
       id: 1,
       email: "resident@efinges.test",
+      full_name: null,
       role: "resident",
       is_active: true,
     },

@@ -32,8 +32,13 @@ export interface AssignmentCreate {
 }
 
 /** List resident accounts so a manager can pick whom to assign. */
-export function listResidents(isActive?: boolean): Promise<User[]> {
-  return api.get<User[]>("/residents", { query: { is_active: isActive } });
+export function listResidents(
+  isActive?: boolean,
+  search?: string,
+): Promise<User[]> {
+  return api.get<User[]>("/residents", {
+    query: { is_active: isActive, search },
+  });
 }
 
 /** List assignments, optionally filtered by resident, unit, text, or ownership. */

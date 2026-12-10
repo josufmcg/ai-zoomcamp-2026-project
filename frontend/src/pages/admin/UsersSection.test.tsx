@@ -18,8 +18,20 @@ import {
 import { UsersSection } from "./UsersSection";
 
 // The seeded administrator's id is 1 (see `makeSession`), so this row is "you".
-const ADMIN = { id: 1, email: "admin@efinges.test", role: "administrator", is_active: true };
-const RESIDENT = { id: 3, email: "ana@efinges.test", role: "resident", is_active: true };
+const ADMIN = {
+  id: 1,
+  email: "admin@efinges.test",
+  full_name: null,
+  role: "administrator",
+  is_active: true,
+};
+const RESIDENT = {
+  id: 3,
+  email: "ana@efinges.test",
+  full_name: "Ana Alonso",
+  role: "resident",
+  is_active: true,
+};
 
 /** Mock the `/users` endpoints used by the section and capture writes. */
 function mockApi(users: unknown[] = [ADMIN, RESIDENT]) {
@@ -65,9 +77,22 @@ describe("UsersSection", () => {
 
     await waitFor(() => expect(screen.getByTestId("user-3")).toBeInTheDocument());
     const row = screen.getByTestId("user-3");
+    expect(row).toHaveTextContent("Ana Alonso");
     expect(row).toHaveTextContent("ana@efinges.test");
     expect(row).toHaveTextContent("Resident");
     expect(row).toHaveTextContent("Active");
+  });
+
+  it("falls back to the email when an account has no name", async () => {
+    mockApi();
+    renderWithProviders(
+      <UsersSection />,
+      makeSession("administrator"),
+      "/admin",
+    );
+
+    await waitFor(() => expect(screen.getByTestId("user-1")).toBeInTheDocument());
+    expect(screen.getByTestId("user-1")).toHaveTextContent("admin@efinges.test");
   });
 
   it("creates a user from the form with the entered role", async () => {
@@ -85,6 +110,7 @@ describe("UsersSection", () => {
 
     await user.click(screen.getByRole("button", { name: "Add user" }));
     await user.type(screen.getByLabelText("Email"), "nuevo@efinges.test");
+    await user.type(screen.getByLabelText("Full name"), "Nuevo Vecino");
     await user.type(screen.getByLabelText("Password"), "supersecret");
     await user.selectOptions(screen.getByLabelText("New user role"), "manager");
     await user.click(screen.getByRole("button", { name: "Create user" }));
@@ -92,8 +118,36 @@ describe("UsersSection", () => {
     await waitFor(() => expect(created).toHaveLength(1));
     expect(created[0]).toEqual({
       email: "nuevo@efinges.test",
+      full_name: "Nuevo Vecino",
       password: "supersecret",
       role: "manager",
+    });
+  });
+
+  it("sends no name when the name field is left blank", async () => {
+    const user = userEvent.setup();
+    const { created } = mockApi([]);
+    renderWithProviders(
+      <UsersSection />,
+      makeSession("administrator"),
+      "/admin",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByText(/No accounts match/i)).toBeInTheDocument(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Add user" }));
+    await user.type(screen.getByLabelText("Email"), "nuevo@efinges.test");
+    await user.type(screen.getByLabelText("Password"), "supersecret");
+    await user.click(screen.getByRole("button", { name: "Create user" }));
+
+    await waitFor(() => expect(created).toHaveLength(1));
+    expect(created[0]).toEqual({
+      email: "nuevo@efinges.test",
+      full_name: null,
+      password: "supersecret",
+      role: "resident",
     });
   });
 
@@ -133,7 +187,7 @@ describe("UsersSection", () => {
     await waitFor(() => expect(screen.getByTestId("user-3")).toBeInTheDocument());
     const row = screen.getByTestId("user-3");
     await user.selectOptions(
-      within(row).getByLabelText("Role for ana@efinges.test"),
+      within(row).getByLabelText("Role for Ana Alonso"),
       "manager",
     );
 

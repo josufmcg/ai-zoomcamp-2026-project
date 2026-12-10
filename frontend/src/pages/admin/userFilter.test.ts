@@ -11,7 +11,7 @@ function makeUser(
   email: string,
   role: User["role"] = "resident",
 ): User {
-  return { id, email, role, is_active: true };
+  return { id, email, full_name: null, role, is_active: true };
 }
 
 const USERS: User[] = [

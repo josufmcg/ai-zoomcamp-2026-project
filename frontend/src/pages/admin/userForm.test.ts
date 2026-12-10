@@ -22,6 +22,7 @@ describe("emptyUserDraft", () => {
   it("starts blank and defaults to the resident role", () => {
     expect(emptyUserDraft()).toEqual({
       email: "",
+      full_name: "",
       password: "",
       role: "resident",
     });
@@ -32,6 +33,7 @@ describe("validateUserDraft", () => {
   it("accepts a draft with a plausible email and long enough password", () => {
     const problems = validateUserDraft({
       email: "nuevo@efinges.test",
+      full_name: "Nuevo Vecino",
       password: "supersecret",
       role: "manager",
     });
@@ -40,7 +42,12 @@ describe("validateUserDraft", () => {
 
   it("reports a missing email", () => {
     expect(
-      validateUserDraft({ email: "  ", password: "supersecret", role: "resident" }),
+      validateUserDraft({
+        email: "  ",
+        full_name: "",
+        password: "supersecret",
+        role: "resident",
+      }),
     ).toContain("Enter an email address.");
   });
 
@@ -48,6 +55,7 @@ describe("validateUserDraft", () => {
     expect(
       validateUserDraft({
         email: "not-an-email",
+        full_name: "",
         password: "supersecret",
         role: "resident",
       }),
@@ -57,6 +65,7 @@ describe("validateUserDraft", () => {
   it("reports a password shorter than the backend minimum", () => {
     const problems = validateUserDraft({
       email: "ana@efinges.test",
+      full_name: "",
       password: "short",
       role: "resident",
     });
@@ -65,18 +74,31 @@ describe("validateUserDraft", () => {
 });
 
 describe("toCreatePayload", () => {
-  it("trims the email and forwards the role and password", () => {
+  it("trims the email and name and forwards the role and password", () => {
     expect(
       toCreatePayload({
         email: "  ana@efinges.test  ",
+        full_name: "  Ana Alonso  ",
         password: "supersecret",
         role: "manager",
       }),
     ).toEqual({
       email: "ana@efinges.test",
+      full_name: "Ana Alonso",
       password: "supersecret",
       role: "manager",
     });
+  });
+
+  it("sends a null name when the field is blank", () => {
+    expect(
+      toCreatePayload({
+        email: "ana@efinges.test",
+        full_name: "   ",
+        password: "supersecret",
+        role: "resident",
+      }).full_name,
+    ).toBeNull();
   });
 });
 

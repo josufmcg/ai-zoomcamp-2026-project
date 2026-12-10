@@ -18,7 +18,12 @@ import { useAuth } from "../../auth/AuthContext";
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
 import { userApi } from "../../services";
-import { USER_ROLES, type User, type UserRole } from "../../types/auth";
+import {
+  USER_ROLES,
+  userDisplayName,
+  type User,
+  type UserRole,
+} from "../../types/auth";
 import { roleLabel } from "../format";
 import {
   AsyncSection,
@@ -116,6 +121,19 @@ function NewUserForm({ onCreated }: { onCreated: () => void }) {
           maxLength={320}
           onChange={(event) =>
             setDraft((current) => ({ ...current, email: event.target.value }))
+          }
+          className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+        />
+      </label>
+      <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+        {t("Full name")}
+        <input
+          type="text"
+          aria-label={t("Full name")}
+          value={draft.full_name}
+          maxLength={200}
+          onChange={(event) =>
+            setDraft((current) => ({ ...current, full_name: event.target.value }))
           }
           className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
         />
@@ -249,8 +267,13 @@ function UserRow({
     >
       <div>
         <p className="font-medium text-slate-900 dark:text-slate-100">
-          {user.email}
+          {userDisplayName(user)}
         </p>
+        {user.full_name && (
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {user.email}
+          </p>
+        )}
         <div className="mt-1 flex flex-wrap items-center gap-2">
           <StatusBadge label={roleLabel(user.role)} tone="blue" />
           <StatusBadge
@@ -273,7 +296,7 @@ function UserRow({
         <label className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
           <span className="sr-only">{t("Role")}</span>
           <select
-            aria-label={`${t("Role for")} ${user.email}`}
+            aria-label={`${t("Role for")} ${userDisplayName(user)}`}
             value={user.role}
             disabled={busy}
             onChange={(event) => changeRole(event.target.value as UserRole)}

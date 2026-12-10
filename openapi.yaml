@@ -908,13 +908,24 @@ components:
 
         format is the administrator''s responsibility because the platform is
 
-        deployed inside a firm that seeds accounts from its own directory.'
+        deployed inside a firm that seeds accounts from its own directory.
+
+
+        ``full_name`` is optional and, when given, is trimmed; an empty string is
+
+        stored as ``None`` so "no name" has exactly one representation.'
       properties:
         email:
           maxLength: 320
           minLength: 3
           title: Email
           type: string
+        full_name:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Full Name
         password:
           maxLength: 128
           minLength: 8
@@ -936,11 +947,23 @@ components:
 
         constraint, so the response schema must serialize stored data faithfully
 
-        rather than fail on addresses that use reserved domains such as ``.test``.'
+        rather than fail on addresses that use reserved domains such as ``.test``.
+
+
+        ``full_name`` is optional because an account may be seeded from a directory
+
+        that only supplies an email; the manager screens fall back to the address
+
+        when it is absent.'
       properties:
         email:
           title: Email
           type: string
+        full_name:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Full Name
         id:
           title: Id
           type: integer
@@ -970,8 +993,18 @@ components:
 
         Every field is optional so a patch can change only the role, only the
 
-        activation flag, or only the password. ``None`` means "leave unchanged".'
+        activation flag, or only the password. ``None`` means "leave unchanged",
+
+        which is also what a blank ``full_name`` normalizes to, so a name can be
+
+        set or replaced but not cleared through this endpoint.'
       properties:
+        full_name:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Full Name
         is_active:
           anyOf:
           - type: boolean
@@ -2515,7 +2548,16 @@ paths:
 
         never leak. ``is_active`` optionally filters to active or deactivated
 
-        residents; by default every resident is listed.'
+        residents; by default every resident is listed.
+
+
+        ``search`` narrows the directory to residents whose email or name contains
+
+        the given text, case-insensitively. The manager picker uses it so a firm
+
+        with thousands of residents never has to ship the whole directory to the
+
+        browser just to find one person.'
       operationId: list_residents_residents_get
       parameters:
       - in: query
@@ -2526,6 +2568,15 @@ paths:
           - type: boolean
           - type: 'null'
           title: Is Active
+      - in: query
+        name: search
+        required: false
+        schema:
+          anyOf:
+          - maxLength: 200
+            type: string
+          - type: 'null'
+          title: Search
       responses:
         '200':
           content:

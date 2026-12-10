@@ -964,3 +964,33 @@ bounded by the caller's own scope, filter server-side when it can grow without
 bound; escape `%` and `_` in every text search so a typed wildcard matches
 itself; keep sorts stable by breaking ties on a stable key; and hide a parent
 branch once a child filter leaves it empty.
+
+## Searchable resident and property pickers
+
+**Prompt.** "In /manager/assignments/new in the resident assignation, it could
+become a mess to select one email when a lot of residents start taking part in
+the application. Can you improve this searching by email or name in the
+selector or any other solution you find interesting to apply?"
+
+**Context.** `AGENTS.md`, `docs/specs.md`, `docs/backlog.md`, the manager
+assignment screen and its tests, the resident directory endpoint and its tests,
+the identity model and schemas, the Alembic migration history, the demo seed
+script, the shared frontend components, and the English/Spanish translations.
+
+**Review.** The plain `<select>` pickers on the assignment form were replaced
+with a dependency-free searchable typeahead (`frontend/src/components/Combobox.tsx`)
+that follows the WAI-ARIA combobox pattern. The resident picker searches the
+server through a new `?search=` filter on `GET /residents`, which matches the
+email or the display name case-insensitively and escapes `LIKE` wildcards so a
+literal `%` cannot widen the match; the property picker filters the loaded list
+in the browser. Because the `users` table stored only an email, a nullable
+`full_name` column was added (migration `7d1e4f2a9b56`) with the administrator
+user form, the seed data, and every screen that shows a person updated to fall
+back to the email when no name is set. `openapi.yaml` was re-exported. No
+existing access rule changed: the directory still returns residents only.
+
+**Verification.** The backend unit suite passed (381 tests), Ruff check and
+format check passed, and the new migration applied, reverted, and re-applied
+cleanly with `alembic check` reporting no model drift. The frontend suite passed
+(213 tests across 26 files), ESLint passed, TypeScript checking passed, and the
+production Vite build passed using the installed frontend binaries directly.

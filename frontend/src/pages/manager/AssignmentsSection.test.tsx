@@ -21,7 +21,13 @@ import {
 } from "./AssignmentsSection";
 
 const RESIDENTS = [
-  { id: 3, email: "ana@efinges.test", role: "resident", is_active: true },
+  {
+    id: 3,
+    email: "ana@efinges.test",
+    full_name: "Ana Alonso",
+    role: "resident",
+    is_active: true,
+  },
 ];
 const UNITS = [
   { id: 10, building_id: 5, identifier: "A-101", unit_type: "apartment", tags: [] },
@@ -40,7 +46,13 @@ const ASSIGNMENTS = [
     user_id: 3,
     unit_id: 10,
     ownership_type: "owner",
-    user: { id: 3, email: "ana@efinges.test", role: "resident", is_active: true },
+    user: {
+      id: 3,
+      email: "ana@efinges.test",
+      full_name: "Ana Alonso",
+      role: "resident",
+      is_active: true,
+    },
     unit: { id: 10, building_id: 5, identifier: "A-101", unit_type: "apartment", tags: [] },
   },
   {
@@ -57,6 +69,7 @@ const ASSIGNMENTS = [
 function mockApi(assignments: unknown[] = ASSIGNMENTS) {
   const created: Array<Record<string, unknown>> = [];
   const deleted: number[] = [];
+  const residentSearches: string[] = [];
   const fetchMock = vi
     .spyOn(globalThis, "fetch")
     .mockImplementation(async (input, init) => {
@@ -75,6 +88,8 @@ function mockApi(assignments: unknown[] = ASSIGNMENTS) {
         return jsonResponse(assignments);
       }
       if (url.includes("/residents")) {
+        const search = new URL(url, "http://localhost").searchParams.get("search");
+        residentSearches.push(search ?? "");
         return jsonResponse(RESIDENTS);
       }
       if (url.includes("/buildings")) {
@@ -88,7 +103,7 @@ function mockApi(assignments: unknown[] = ASSIGNMENTS) {
       }
       throw new Error(`Unexpected request to ${method} ${url}`);
     });
-  return { fetchMock, created, deleted };
+  return { fetchMock, created, deleted, residentSearches };
 }
 
 describe("AssignmentsSection", () => {
@@ -105,6 +120,7 @@ describe("AssignmentsSection", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("assignment-20")).toBeInTheDocument());
+    expect(screen.getByTestId("assignment-20")).toHaveTextContent("Ana Alonso");
     expect(screen.getByTestId("assignment-20")).toHaveTextContent("ana@efinges.test");
     expect(screen.getByTestId("assignment-20")).toHaveTextContent("A-101");
     expect(screen.getByTestId("assignment-20")).toHaveTextContent("Owner");
@@ -130,11 +146,13 @@ describe("AssignmentsSection", () => {
     renderApp(makeSession("manager"), "/manager/assignments/new");
 
     await waitFor(() =>
-      expect(screen.getByLabelText("Resident")).toHaveTextContent("ana@efinges.test"),
+      expect(screen.getByLabelText("Resident")).toHaveTextContent("Search residents"),
     );
 
-    await user.selectOptions(screen.getByLabelText("Resident"), "3");
-    await user.selectOptions(screen.getByLabelText("Property"), "10");
+    await user.click(screen.getByLabelText("Resident"));
+    await user.click(await screen.findByRole("option", { name: /Ana Alonso/ }));
+    await user.click(screen.getByLabelText("Property"));
+    await user.click(await screen.findByRole("option", { name: /A-101/ }));
     await user.selectOptions(screen.getByLabelText("Ownership"), "tenant");
     await user.click(screen.getByRole("button", { name: "Assign resident" }));
 
@@ -147,6 +165,38 @@ describe("AssignmentsSection", () => {
     expect(
       await screen.findByRole("link", { name: "Assign resident" }),
     ).toHaveAttribute("href", "/manager/assignments/new");
+  });
+
+  it("searches residents by name on the server as the user types", async () => {
+    const user = userEvent.setup();
+    const { residentSearches } = mockApi([]);
+    renderApp(makeSession("manager"), "/manager/assignments/new");
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Resident")).toHaveTextContent("Search residents"),
+    );
+
+    await user.click(screen.getByLabelText("Resident"));
+    await user.type(screen.getByRole("combobox", { name: "Resident" }), "alonso");
+
+    await waitFor(() => expect(residentSearches).toContain("alonso"));
+  });
+
+  it("filters the property list in memory as the user types", async () => {
+    const user = userEvent.setup();
+    mockApi([]);
+    renderApp(makeSession("manager"), "/manager/assignments/new");
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Property")).toHaveTextContent("Search properties"),
+    );
+
+    await user.click(screen.getByLabelText("Property"));
+    await user.type(screen.getByRole("combobox", { name: "Property" }), "zzz");
+
+    expect(
+      await screen.findByText("No properties match your search."),
+    ).toBeInTheDocument();
   });
 
   it("removes an assignment", async () => {

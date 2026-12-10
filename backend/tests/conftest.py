@@ -106,10 +106,12 @@ def create_user(api_app: FastAPI) -> Callable[..., User]:
         role: UserRole = UserRole.RESIDENT,
         *,
         is_active: bool = True,
+        full_name: str | None = None,
     ) -> User:
         with api_app.state.db.session() as db_session:
             user = User(
                 email=email,
+                full_name=full_name,
                 hashed_password=hash_password(password),
                 role=role,
                 is_active=is_active,

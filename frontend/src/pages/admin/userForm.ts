@@ -18,13 +18,14 @@ export const MIN_PASSWORD_LENGTH = 8;
 /** The editable fields of the create-user form. */
 export interface UserDraft {
   email: string;
+  full_name: string;
   password: string;
   role: UserRole;
 }
 
 /** A fresh, empty create-user form defaulting to the resident role. */
 export function emptyUserDraft(): UserDraft {
-  return { email: "", password: "", role: "resident" };
+  return { email: "", full_name: "", password: "", role: "resident" };
 }
 
 /**
@@ -59,8 +60,10 @@ export function validateUserDraft(draft: UserDraft): string[] {
 
 /** Turn a validated draft into the `POST /users` request body. */
 export function toCreatePayload(draft: UserDraft): UserCreate {
+  const fullName = draft.full_name.trim();
   return {
     email: draft.email.trim(),
+    full_name: fullName || null,
     password: draft.password,
     role: draft.role,
   };

@@ -78,6 +78,7 @@ def create_user(
     """Create an account. Returns 409 when the email is already registered."""
     user = User(
         email=payload.email,
+        full_name=payload.full_name,
         hashed_password=hash_password(payload.password),
         role=payload.role,
         is_active=True,
@@ -130,6 +131,8 @@ def update_user(
                 detail="Administrators cannot change their own role",
             )
 
+    if payload.full_name is not None:
+        user.full_name = payload.full_name
     if payload.role is not None:
         user.role = payload.role
     if payload.is_active is not None:

@@ -105,7 +105,10 @@ loading, error, and empty state:
 - **Resident assignments** — `GET /assignments` with a form to assign an active
   resident (`GET /residents`, a manager-accessible directory that never exposes
   the administrator-only `/users` endpoints) to one of the manager's properties, and
-  a remove action.
+  a remove action. The resident and property pickers are searchable typeaheads
+  (`components/Combobox.tsx`): the resident picker queries the server through
+  `GET /residents?search=`, which matches the email or display name, and the
+  property picker filters the loaded list in the browser.
 - **Bills** — `GET /bills` (scoped to the manager's communities by the backend)
   with a form to issue a manual bill (`POST /bills`) and a "Mark paid" action
   (`POST /bills/{id}/pay`) offered only while the bill is unpaid, because the
@@ -213,6 +216,9 @@ src/
     SectionPages.tsx      # dedicated routes for the additional role sections
     components.tsx        # shared presentational pieces
     format.ts             # role, unit type, ownership, date, and money formatters
+    components/
+      Combobox.tsx          # searchable single-select typeahead
+      comboboxOptions.ts    # option model and filtering (tested seam)
     resident/
       MyUnitsSection.tsx         # the resident's units
       MyBillsSection.tsx         # bills with a status filter
