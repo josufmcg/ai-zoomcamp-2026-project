@@ -8,6 +8,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import { jsonResponse, makeSession, renderWithProviders } from "../../test/helpers";
 import { GlobalOverviewSection } from "./GlobalOverviewSection";
@@ -104,5 +105,87 @@ describe("GlobalOverviewSection", () => {
     expect(screen.getByTestId("overview-community-2")).toHaveTextContent(
       "No buildings.",
     );
+  });
+
+  it("filters the tree by community name", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <GlobalOverviewSection />,
+      makeSession("administrator"),
+      "/admin",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("overview-match-count")).toHaveTextContent(
+        "1 property matches.",
+      ),
+    );
+
+    await user.type(
+      screen.getByLabelText("Filter communities by name"),
+      "sur",
+    );
+
+    expect(screen.queryByTestId("overview-community-1")).not.toBeInTheDocument();
+    expect(screen.getByTestId("overview-community-2")).toBeInTheDocument();
+  });
+
+  it("filters the tree by unit type and hides empty branches", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <GlobalOverviewSection />,
+      makeSession("administrator"),
+      "/admin",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("overview-community-1")).toBeInTheDocument(),
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText("Filter units by type"),
+      "garage",
+    );
+
+    // The only unit is an apartment, so nothing matches and the tree is empty.
+    await waitFor(() =>
+      expect(screen.getByTestId("overview-match-count")).toHaveTextContent(
+        "0 properties match.",
+      ),
+    );
+    expect(
+      screen.queryByTestId("overview-community-1"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("clears every filter", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <GlobalOverviewSection />,
+      makeSession("administrator"),
+      "/admin",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("overview-match-count")).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Filter units by name"), "zzz");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("overview-match-count")).toHaveTextContent(
+        "1 property matches.",
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
   });
 });

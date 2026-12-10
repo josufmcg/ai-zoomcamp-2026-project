@@ -21,6 +21,8 @@ import type {
 export interface ListInitiativesParams {
   /** Restrict to the initiatives that are currently open for voting. */
   isOpen?: boolean;
+  /** Case-insensitive substring of the title or the description. */
+  query?: string;
 }
 
 /** Request body for {@link createInitiative}. */
@@ -38,7 +40,7 @@ export function listInitiatives(
   params: ListInitiativesParams = {},
 ): Promise<Initiative[]> {
   return api.get<Initiative[]>("/initiatives", {
-    query: { is_open: params.isOpen },
+    query: { is_open: params.isOpen, q: params.query },
   });
 }
 

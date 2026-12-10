@@ -648,3 +648,319 @@ untouched. A focused test verifies the collapsed state and successful creation.
 **Verification.** The full frontend suite passed (197 tests across 25 files),
 the full ESLint run passed, TypeScript checking passed, and the production Vite
 build passed using the installed frontend binaries directly.
+
+## Resident property list filters (backlog task 25)
+
+**Prompt.** "I need to plan a task to add search filters in all views. […]
+Divide this task into one per view and create a plan to do it. Later on we will
+implement them step by step (I'll validate and commit every step after checking
+it)." Followed by "Good, continue" to start the first task.
+
+**Context.** `AGENTS.md`, the new Phase F in `docs/backlog.md`, the resident
+property screen and its API types, the existing `billFilter.ts` filter module
+and its tests as the established pattern, and the English and Spanish
+translation dictionaries.
+
+**Review.** Task 25 adds a filter row to the resident "My properties" list: an
+identifier search, a unit-type selector, an ownership selector, and a tag
+selector, plus a match count and a "Clear filters" action. The list comes from
+`GET /auth/me/units`, which is bounded by the resident's own assignments, so
+every filter is applied in memory by a new pure module `unitFilter.ts` and no
+request is repeated per keystroke. The tag selector only offers labels that
+appear on the resident's own units, so a selection can never produce an empty
+list. No API, backend, or `openapi.yaml` change was needed. During review, the
+first test run counted the tag `<li>` elements as units; the assertion was
+scoped to the unit rows and each row gained a `unit-{id}` test id.
+
+**Verification.** The focused tests passed (24 tests across 2 files), the full
+frontend suite passed (221 tests across 27 files), the full ESLint run passed,
+TypeScript checking passed, and the production Vite build passed using the
+installed frontend binaries directly.
+
+## Resident bill list filters (backlog task 26)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 26, the resident bill screen and its
+existing status-tab filter, the bill router and its tests, the frontend bill
+service, and the English and Spanish translation dictionaries.
+
+**Review.** Task 26 keeps the status tabs with their per-status counts and adds
+a description search, a property selector, a due-date range, and a sort order
+(soonest due or highest amount). The status tabs stay in memory so their counts
+always describe the rows on screen; the other filters travel to `GET /bills` as
+new `q`, `due_from`, and `due_to` query parameters, and the sort is applied in
+memory. The description search escapes `%` and `_` so a typed wildcard matches
+itself, and the due-date bounds are inclusive. `openapi.yaml` was re-exported
+with `make openapi` and the frontend client updated to match. During review, the
+first due-date test asserted a single row while the inclusive lower bound
+correctly matched two; the test was rewritten to place bills on, before, and
+after each bound so inclusivity is actually proven.
+
+**Verification.** The focused tests passed (32 tests across 2 files), the full
+frontend suite passed (234 tests across 27 files), the full backend unit suite
+passed (378 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.
+
+## Resident incidence list filters (backlog task 27)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 27, the resident incidence screen, the
+incidence router and its tests, the frontend maintenance service, and the
+English and Spanish translation dictionaries.
+
+**Review.** Task 27 adds a filter row to the resident "My incidences" list: a
+text search over the title and description, a status selector, a property
+selector, a creation-date range, and a sort order (newest or oldest first). The
+text, status, and date filters travel to `GET /incidences` as new `q`,
+`created_from`, and `created_to` query parameters; the property selector and the
+sort are applied in memory. The text search escapes `%` and `_` so a typed
+wildcard matches itself. `openapi.yaml` was re-exported with `make openapi` and
+the frontend client updated to match.
+
+During review, the creation-date bounds were first written as full timestamps.
+That proved both fragile (the column is timezone-aware, so an exact-timestamp
+round trip did not match) and wrong for the UI, which uses a date input. The
+parameters were changed to calendar days with an inclusive upper bound compared
+against the start of the following day, and the tests now spread rows over
+consecutive days so inclusivity is proven rather than accidentally satisfied.
+
+**Verification.** The focused tests passed (18 tests across 2 files), the full
+frontend suite passed (250 tests across 28 files), the full backend unit suite
+passed (383 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.
+
+## Resident initiative list filters (backlog task 28)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 28, the resident open-initiatives screen
+and its ballot tests, the governance router and its tests, the frontend
+governance service, and the English and Spanish translation dictionaries.
+
+**Review.** Task 28 adds a filter row to the resident "Open initiatives" list: a
+text search over the title and description, a closing window (any, within a
+week, within a month), and a sort order (closing soonest or latest). The text
+search travels to `GET /initiatives` as a new `q` query parameter; the closing
+window and the sort are applied in memory, because the resident screen only ever
+holds the currently open initiatives. The text search escapes `%` and `_` so a
+typed wildcard matches itself. `openapi.yaml` was re-exported with `make openapi`
+and the frontend client updated to match.
+
+During review, the first closing-window test used fixed calendar dates, which
+would have started failing as the real clock moved past them; the fixtures now
+derive their close dates from today. The shared `_create_initiative` test helper
+also gained a `description` parameter, because its fixed description made every
+initiative match a description search.
+
+**Verification.** The focused tests passed (23 tests across 2 files), the full
+frontend suite passed (269 tests across 29 files), the full backend unit suite
+passed (387 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.
+
+## Manager property tree filters (backlog task 29)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 29, the manager property tree component
+and its tests, the frontend property service, and the English and Spanish
+translation dictionaries.
+
+**Review.** Task 29 keeps the existing community-name, unit-name, and unit-type
+filters and adds a building-name search and a tag selector. The tag filter is
+sent to `GET /units` as the existing `tag_id` parameter, so the tree only loads
+the units that carry the tag; the building-name search is applied in memory
+alongside the other name filters. A community or building with no matching child
+is still hidden, and a "Clear filters" action appears once any filter is set. No
+API change was needed, so `openapi.yaml` is untouched.
+
+During review, three issues surfaced. The tag filter was not counted as a
+unit-level filter, so a building whose only tagged unit was filtered out stayed
+visible; it now hides like any other unit filter. The building-name filter did
+not hide a community left with no matching building; it now does. And the
+existing tag-creation test asserted on `#Accessible` by text, which the new tag
+dropdown also renders, so the assertion was scoped to the tag list.
+
+**Verification.** The focused tests passed (10 tests in the property tree file),
+the full frontend suite passed (272 tests across 29 files), the full backend unit
+suite passed (387 tests), Ruff check and format check passed, ESLint passed,
+TypeScript checking passed, the production Vite build passed, and `openapi-check`
+confirmed `openapi.yaml` still matches the backend schema.
+
+## Manager assignment list filters (backlog task 30)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 30, the manager assignments screen and
+its tests, the assignments router and its tests, the frontend assignment
+service, and the English and Spanish translation dictionaries.
+
+**Review.** Task 30 adds a filter row to the manager assignments list: a text
+search over the resident email and the unit identifier, an ownership selector,
+and a community selector. The text and ownership filters travel to
+`GET /assignments` as new `q` and `ownership_type` query parameters; the
+community selector is applied in memory, because an assignment embeds its unit
+(which carries a `building_id` but no community) and the endpoint has no
+community parameter. The screen already loads the building list, so the
+building-to-community map is derived from it. The text search escapes `%` and
+`_` so a typed wildcard matches itself. `openapi.yaml` was re-exported with
+`make openapi` and the frontend client updated to match.
+
+During review, the test fixture grew a second assignment so the community filter
+had something to exclude; that made the existing "Remove" button query ambiguous,
+so it was scoped to the row under test.
+
+**Verification.** The focused tests passed (15 tests across 2 files), the full
+frontend suite passed (283 tests across 30 files), the full backend unit suite
+passed (392 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.
+
+## Manager bill list filters (backlog task 31)
+
+**Prompt.** "do all the pending tasks" — continue through the remaining Phase F
+tasks without stopping for a commit between each.
+
+**Context.** `AGENTS.md`, backlog task 31, the manager bills screen and its
+tests, the bill router and its tests, the frontend bill service, and the English
+and Spanish translation dictionaries.
+
+**Review.** Task 31 adds a filter row to the manager bills list: a status
+selector, a property selector, a description search, an amount range, and a
+due-date range. Every filter travels to `GET /bills` as a query parameter — the
+existing `status` and `unit_id` plus new `q`, `min_amount`, `max_amount`,
+`due_from`, and `due_to` — because a manager's bill history grows without bound.
+The amount bounds are passed through as the manager typed them and parsed into a
+`Decimal` by the backend, so money never becomes a float; a half-typed value is
+dropped rather than sent, so it cannot turn into a 422. `openapi.yaml` was
+re-exported with `make openapi` and the frontend client updated to match.
+
+**Verification.** The focused tests passed (17 tests across 2 files), the full
+frontend suite passed (292 tests across 31 files), the full backend unit suite
+passed (395 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.
+
+## Manager incidence list filters (backlog task 32)
+
+**Prompt.** "do all the pending tasks" — continue through the remaining Phase F
+tasks.
+
+**Context.** `AGENTS.md`, backlog task 32, the manager incidence screen and its
+tests, the shared incidence filter module added in task 27, and the English and
+Spanish translation dictionaries.
+
+**Review.** Task 32 replaces the manager's status buttons with the same filter
+row the resident screen uses: a text search, a status selector, a unit selector,
+a creation-date range, and a sort order. No backend change was needed, because
+task 27 already added `q`, `created_from`, and `created_to` to `GET /incidences`
+and the endpoint scopes the response by role. The filter module was therefore
+moved from `pages/resident/` to `pages/` and shared by both screens, since the
+filter set is identical and only the list's scope differs. The old status-button
+test was rewritten for the selector, and the empty message now comes from the
+shared match count rather than a per-status string.
+
+**Verification.** The focused tests passed (26 tests across 3 files), the full
+frontend suite passed (295 tests across 31 files), the full backend unit suite
+passed (395 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` still matches the backend schema.
+
+## Manager initiative list filters (backlog task 33)
+
+**Prompt.** "do all the pending tasks" — continue through the remaining Phase F
+tasks.
+
+**Context.** `AGENTS.md`, backlog task 33, the manager initiatives screen and its
+tests, the governance router and its tests, the frontend governance service, and
+the English and Spanish translation dictionaries.
+
+**Review.** Task 33 adds a filter row to the manager initiatives list: an
+open/closed/all selector, a text search over the title and description, and a
+scope filter over communities, buildings, unit types, and tags. The state and
+text filters travel to `GET /initiatives` as the existing `is_open` plus the `q`
+added in task 28; the scope filter is applied in memory against each initiative's
+stored scope, because the endpoint has no scope parameter. No backend change was
+needed, so `openapi.yaml` is untouched.
+
+During review, the first scope implementation treated *any* empty scope key as
+matching every value. That made the filter nearly useless — an initiative
+restricted to one community says nothing about tags, so it matched every tag
+filter. The rule was corrected to match only when the scope explicitly names the
+value, or when the scope is *entirely* empty (which genuinely means "every
+unit"). The tests were rewritten to pin both behaviours, including the case where
+only the every-unit initiative survives.
+
+**Verification.** The focused tests passed (20 tests across 2 files), the full
+frontend suite passed (311 tests across 32 files), the full backend unit suite
+passed (395 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` still matches the backend schema.
+
+## Administrator user list filters (backlog task 34)
+
+**Prompt.** "do all the pending tasks" — continue through the remaining Phase F
+tasks.
+
+**Context.** `AGENTS.md`, backlog task 34, the administrator users screen and its
+tests, the users router and its tests, the frontend user service, and the English
+and Spanish translation dictionaries.
+
+**Review.** Task 34 keeps the existing role and status selectors and adds an
+email search and a sort order (email, role, or newest first). The email search
+travels to `GET /users` as a new `q` query parameter; the sort is applied in
+memory. The search escapes `%` and `_` so a typed wildcard matches itself.
+`openapi.yaml` was re-exported with `make openapi` and the frontend client
+updated to match. The "newest first" order sorts by id descending, because the
+API exposes no creation timestamp and ids are assigned in creation order; the
+role order follows the navigation order (administrator, manager, resident).
+
+**Verification.** The focused tests passed (17 tests across 2 files), the full
+frontend suite passed (321 tests across 33 files), the full backend unit suite
+passed (398 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.
+
+## Administrator global overview filters (backlog task 35)
+
+**Prompt.** "do all the pending tasks" — the last of the remaining Phase F tasks.
+
+**Context.** `AGENTS.md`, backlog task 35, the administrator global overview
+component and its tests, the frontend property service, and the English and
+Spanish translation dictionaries.
+
+**Review.** Task 35 adds a filter row to the administrator global overview: a
+community-name search, a building-name search, a unit-identifier search, a
+unit-type selector, and a tag selector. The administrator reads the whole firm
+through `GET /communities`, `GET /buildings`, and `GET /units`, so every filter
+is applied in memory while the tree is assembled — no API change was needed and
+`openapi.yaml` is untouched. A community or building left with no matching child
+is hidden, the match count reports the surviving units, and a "Clear filters"
+action appears once any filter is set. The existing "No buildings." and
+"No properties." notes are kept for the unfiltered case.
+
+**Verification.** The focused tests passed (21 tests across 2 files), the full
+frontend suite passed (339 tests across 34 files), the full backend unit suite
+passed (398 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` still matches the backend schema.
+
+## Phase F summary
+
+All eleven list views now have filters (backlog tasks 25 to 35). Five tasks were
+frontend-only (25, 29, 32, 33, 35) and six added query parameters to an existing
+list endpoint (26, 27, 28, 30, 31, 34), each re-exporting `openapi.yaml` with
+`make openapi`. The recurring decisions were: filter in memory when the list is
+bounded by the caller's own scope, filter server-side when it can grow without
+bound; escape `%` and `_` in every text search so a typed wildcard matches
+itself; keep sorts stable by breaking ties on a stable key; and hide a parent
+branch once a child filter leaves it empty.

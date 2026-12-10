@@ -422,6 +422,179 @@ def test_bills_require_a_token(api_client: TestClient) -> None:
     assert api_client.post("/bills/1/pay").status_code == 401
 
 
+# --- Description and due-date filters (backlog task 26) ---------------------
+
+
+def test_the_description_filter_matches_case_insensitively(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_manager: Callable[..., ManagerAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    tree = create_property_tree()
+    assign_manager(manager, tree.community)
+    headers = auth_token(manager)
+    water = _create_bill(
+        api_client, headers, unit_id=tree.apartment.id, description="Water supply"
+    ).json()
+    _create_bill(api_client, headers, unit_id=tree.garage.id, description="Garage rent")
+
+    response = api_client.get("/bills?q=WATER", headers=headers)
+
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()] == [water["id"]]
+
+
+def test_the_description_filter_treats_wildcards_literally(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_manager: Callable[..., ManagerAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """A typed ``%`` must match a literal percent sign, not every description."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    tree = create_property_tree()
+    assign_manager(manager, tree.community)
+    headers = auth_token(manager)
+    discount = _create_bill(
+        api_client, headers, unit_id=tree.apartment.id, description="10% discount"
+    ).json()
+    _create_bill(api_client, headers, unit_id=tree.garage.id, description="Garage rent")
+
+    response = api_client.get("/bills?q=%25", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [discount["id"]]
+
+
+def test_the_due_date_range_is_inclusive(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_manager: Callable[..., ManagerAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """Both bounds are inclusive, so a bill due exactly on either end matches."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    tree = create_property_tree()
+    assign_manager(manager, tree.community)
+    headers = auth_token(manager)
+    before = date.today() + timedelta(days=4)
+    first = date.today() + timedelta(days=5)
+    second = date.today() + timedelta(days=10)
+    after = date.today() + timedelta(days=11)
+    _create_bill(api_client, headers, unit_id=tree.apartment.id, due_date=before)
+    on_first = _create_bill(api_client, headers, unit_id=tree.garage.id, due_date=first).json()
+    on_second = _create_bill(api_client, headers, unit_id=tree.storage.id, due_date=second).json()
+    _create_bill(api_client, headers, unit_id=tree.apartment.id, due_date=after)
+
+    response = api_client.get(
+        f"/bills?due_from={first.isoformat()}&due_to={second.isoformat()}",
+        headers=headers,
+    )
+
+    assert [row["id"] for row in response.json()] == [on_first["id"], on_second["id"]]
+
+
+def test_the_new_filters_combine_with_the_scope(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_manager: Callable[..., ManagerAssignment],
+    assign_unit: Callable[..., UnitAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """A resident's own scope still applies when the new filters are used."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    resident = create_user("resident@efinges.test")
+    tree = create_property_tree()
+    assign_manager(manager, tree.community)
+    assign_unit(resident, tree.apartment, OwnershipType.OWNER)
+    manager_headers = auth_token(manager)
+    mine = _create_bill(
+        api_client, manager_headers, unit_id=tree.apartment.id, description="Water supply"
+    ).json()
+    _create_bill(api_client, manager_headers, unit_id=tree.garage.id, description="Water supply")
+
+    response = api_client.get("/bills?q=water", headers=auth_token(resident))
+
+    assert [row["id"] for row in response.json()] == [mine["id"]]
+
+
+# --- Amount range (backlog task 31) -----------------------------------------
+
+
+def test_the_amount_range_is_inclusive(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_manager: Callable[..., ManagerAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """Both bounds are inclusive, so a bill at either end matches."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    tree = create_property_tree()
+    assign_manager(manager, tree.community)
+    headers = auth_token(manager)
+    _create_bill(api_client, headers, unit_id=tree.apartment.id, amount="9.99")
+    on_min = _create_bill(api_client, headers, unit_id=tree.garage.id, amount="10.00").json()
+    on_max = _create_bill(api_client, headers, unit_id=tree.storage.id, amount="50.00").json()
+    _create_bill(api_client, headers, unit_id=tree.apartment.id, amount="50.01")
+
+    response = api_client.get("/bills?min_amount=10.00&max_amount=50.00", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [on_min["id"], on_max["id"]]
+
+
+def test_the_amount_range_compares_decimals_exactly(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_manager: Callable[..., ManagerAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """A value that is not exact in binary floating point still compares right."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    tree = create_property_tree()
+    assign_manager(manager, tree.community)
+    headers = auth_token(manager)
+    exact = _create_bill(api_client, headers, unit_id=tree.apartment.id, amount="0.30").json()
+    _create_bill(api_client, headers, unit_id=tree.garage.id, amount="0.31")
+
+    response = api_client.get("/bills?max_amount=0.30", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [exact["id"]]
+
+
+def test_the_amount_and_due_date_ranges_combine(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_manager: Callable[..., ManagerAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    tree = create_property_tree()
+    assign_manager(manager, tree.community)
+    headers = auth_token(manager)
+    soon = date.today() + timedelta(days=3)
+    later = date.today() + timedelta(days=30)
+    expected = _create_bill(
+        api_client, headers, unit_id=tree.apartment.id, amount="100.00", due_date=soon
+    ).json()
+    _create_bill(api_client, headers, unit_id=tree.garage.id, amount="100.00", due_date=later)
+    _create_bill(api_client, headers, unit_id=tree.storage.id, amount="500.00", due_date=soon)
+
+    response = api_client.get(
+        f"/bills?min_amount=50&max_amount=200&due_to={soon.isoformat()}",
+        headers=headers,
+    )
+
+    assert [row["id"] for row in response.json()] == [expected["id"]]
+
+
 def test_a_manager_can_combine_a_scope_with_the_unit_filter(
     api_client: TestClient,
     create_user: Callable[..., User],

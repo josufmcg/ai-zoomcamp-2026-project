@@ -1,5 +1,5 @@
 /**
- * "My incidences" resident section (backlog task 15).
+ * "My incidences" resident section (backlog tasks 15 and 27).
  *
  * A resident reports maintenance issues against their own properties and discusses
  * them with managers in a single comment thread per incidence. The list
@@ -9,6 +9,11 @@
  * The incidence status is manager-controlled (only the immediate next lifecycle
  * stage is allowed), so this resident screen displays the status but never
  * offers to change it.
+ *
+ * Task 27 adds a filter row: a text search, a status selector, a unit selector,
+ * a creation-date range, and a sort order. The status, text, and date filters
+ * travel to `GET /incidences`; the unit selector and sort are applied in memory
+ * by {@link ../incidenceFilter}.
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
@@ -17,7 +22,21 @@ import { Link } from "react-router-dom";
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
 import { maintenanceApi, propertyApi } from "../../services";
-import type { Incidence, IncidenceStatus } from "../../types/maintenance";
+import {
+  INCIDENCE_STATUSES,
+  type Incidence,
+  type IncidenceStatus,
+} from "../../types/maintenance";
+import {
+  applyIncidenceFilters,
+  emptyIncidenceFilters,
+  INCIDENCE_SORTS,
+  incidenceSortLabel,
+  isIncidenceFilterActive,
+  unitsOfIncidences,
+  type IncidenceFilters,
+  type IncidenceSort,
+} from "../incidenceFilter";
 import { formatDateTime } from "../format";
 import {
   AsyncSection,
@@ -25,6 +44,10 @@ import {
   SectionCard,
   StatusBadge,
 } from "../components";
+
+/** Shared styling for the filter inputs. */
+const FIELD_CLASS =
+  "rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
 
 /** Badge tone for each lifecycle stage. */
 function statusTone(status: IncidenceStatus) {
@@ -156,8 +179,36 @@ function IncidenceCard({
 
 export function MyIncidencesSection() {
   const { t } = useI18n();
-  const loadIncidences = useCallback(() => maintenanceApi.listIncidences(), []);
-  const incidences = useAsync<Incidence[]>(loadIncidences);
+  const [filters, setFilters] = useState<IncidenceFilters>(emptyIncidenceFilters);
+
+  const loadIncidences = useCallback(
+    () =>
+      maintenanceApi.listIncidences({
+        query: filters.query.trim() || undefined,
+        status: filters.status || undefined,
+        createdFrom: filters.createdFrom || undefined,
+        createdTo: filters.createdTo || undefined,
+      }),
+    [filters.query, filters.status, filters.createdFrom, filters.createdTo],
+  );
+  const incidences = useAsync<Incidence[]>(loadIncidences, [
+    filters.query,
+    filters.status,
+    filters.createdFrom,
+    filters.createdTo,
+  ]);
+
+  const rows = useMemo(() => incidences.data ?? [], [incidences.data]);
+  const visible = useMemo(
+    () => applyIncidenceFilters(rows, filters),
+    [rows, filters],
+  );
+  const unitOptions = useMemo(() => unitsOfIncidences(rows), [rows]);
+  const active = isIncidenceFilterActive(filters);
+
+  function patch(update: Partial<IncidenceFilters>) {
+    setFilters((current) => ({ ...current, ...update }));
+  }
 
   return (
     <SectionCard
@@ -172,12 +223,122 @@ export function MyIncidencesSection() {
         </Link>
       }
     >
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Search by title or description")}
+          <input
+            type="search"
+            aria-label={t("Search by title or description")}
+            value={filters.query}
+            onChange={(event) => patch({ query: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by status")}
+          <select
+            aria-label={t("Filter by status")}
+            value={filters.status}
+            onChange={(event) =>
+              patch({ status: event.target.value as IncidenceStatus | "" })
+            }
+            className={FIELD_CLASS}
+          >
+            <option value="">{t("All statuses")}</option>
+            {INCIDENCE_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {t(status)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by property")}
+          <select
+            aria-label={t("Filter by property")}
+            value={filters.unitId ?? ""}
+            onChange={(event) =>
+              patch({
+                unitId:
+                  event.target.value === "" ? null : Number(event.target.value),
+              })
+            }
+            className={FIELD_CLASS}
+          >
+            <option value="">{t("All properties")}</option>
+            {unitOptions.map((unit) => (
+              <option key={unit.id} value={unit.id}>
+                {unit.identifier}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Created from")}
+          <input
+            type="date"
+            aria-label={t("Created from")}
+            value={filters.createdFrom}
+            onChange={(event) => patch({ createdFrom: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Created to")}
+          <input
+            type="date"
+            aria-label={t("Created to")}
+            value={filters.createdTo}
+            onChange={(event) => patch({ createdTo: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Sort by")}
+          <select
+            aria-label={t("Sort by")}
+            value={filters.sort}
+            onChange={(event) =>
+              patch({ sort: event.target.value as IncidenceSort })
+            }
+            className={FIELD_CLASS}
+          >
+            {INCIDENCE_SORTS.map((sort) => (
+              <option key={sort} value={sort}>
+                {t(incidenceSortLabel(sort))}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p
+          className="text-sm text-slate-600 dark:text-slate-400"
+          data-testid="incidence-match-count"
+        >
+          {visible.length === 1
+            ? t("{{count}} incidence matches.", { count: visible.length })
+            : t("{{count}} incidences match.", { count: visible.length })}
+        </p>
+        {active && (
+          <button
+            type="button"
+            onClick={() => setFilters(emptyIncidenceFilters())}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {t("Clear filters")}
+          </button>
+        )}
+      </div>
+
       <AsyncSection
         state={incidences}
         emptyMessage="You have not reported any incidences."
-        render={(rows) => (
+        isEmpty={() => visible.length === 0}
+        render={() => (
           <ul className="flex flex-col gap-4" data-testid="incidence-list">
-            {rows.map((incidence) => (
+            {visible.map((incidence) => (
               <IncidenceCard
                 key={incidence.id}
                 incidence={incidence}

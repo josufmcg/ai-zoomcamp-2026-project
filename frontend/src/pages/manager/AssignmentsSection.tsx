@@ -1,5 +1,5 @@
 /**
- * Manager resident assignments (backlog task 16).
+ * Manager resident assignments (backlog tasks 16 and 30).
  *
  * Assignments link a resident to a unit. The section lists every assignment in
  * the manager's scope with a remove action, and a form to assign an active
@@ -7,6 +7,12 @@
  * (a manager-accessible directory, never the administrator-only user list) and
  * units from `GET /units`, which the backend already scopes to the manager's
  * communities.
+ *
+ * Task 30 adds a filter row: a text search over the resident email and the unit
+ * identifier, an ownership selector, and a community selector. The text and
+ * ownership filters travel to `GET /assignments`; the community selector is
+ * applied in memory by {@link ./assignmentFilter}, using the building list to
+ * map each unit to its community.
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
@@ -16,7 +22,18 @@ import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
 import { assignmentApi, propertyApi } from "../../services";
 import type { Assignment } from "../../types/assignment";
-import type { OwnershipType, Unit } from "../../types/property";
+import type {
+  Building,
+  Community,
+  OwnershipType,
+  Unit,
+} from "../../types/property";
+import {
+  applyAssignmentFilters,
+  emptyAssignmentFilters,
+  isAssignmentFilterActive,
+  type AssignmentFilters,
+} from "./assignmentFilter";
 import { ownershipLabel, unitTypeLabel } from "../format";
 import {
   AsyncSection,
@@ -27,6 +44,10 @@ import {
 
 /** The two ways a resident can hold a unit. */
 const OWNERSHIP_TYPES: readonly OwnershipType[] = ["owner", "tenant"];
+
+/** Shared styling for the filter inputs. */
+const FIELD_CLASS =
+  "rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
 
 /** One assignment row with a remove action. */
 function AssignmentRow({
@@ -93,8 +114,46 @@ function AssignmentRow({
 
 export function AssignmentsSection() {
   const { t } = useI18n();
-  const loadAssignments = useCallback(() => assignmentApi.listAssignments(), []);
-  const assignments = useAsync<Assignment[]>(loadAssignments);
+  const [filters, setFilters] = useState<AssignmentFilters>(
+    emptyAssignmentFilters,
+  );
+
+  const loadAssignments = useCallback(
+    () =>
+      assignmentApi.listAssignments({
+        query: filters.query.trim() || undefined,
+        ownershipType: filters.ownership || undefined,
+      }),
+    [filters.query, filters.ownership],
+  );
+  const assignments = useAsync<Assignment[]>(loadAssignments, [
+    filters.query,
+    filters.ownership,
+  ]);
+
+  const loadBuildings = useCallback(() => propertyApi.listBuildings(), []);
+  const buildings = useAsync<Building[]>(loadBuildings);
+  const loadCommunities = useCallback(() => propertyApi.listCommunities(), []);
+  const communities = useAsync<Community[]>(loadCommunities);
+
+  const communityOfBuilding = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const building of buildings.data ?? []) {
+      map.set(building.id, building.community_id);
+    }
+    return map;
+  }, [buildings.data]);
+
+  const rows = useMemo(() => assignments.data ?? [], [assignments.data]);
+  const visible = useMemo(
+    () => applyAssignmentFilters(rows, filters, communityOfBuilding),
+    [rows, filters, communityOfBuilding],
+  );
+  const active = isAssignmentFilterActive(filters);
+
+  function patch(update: Partial<AssignmentFilters>) {
+    setFilters((current) => ({ ...current, ...update }));
+  }
 
   return (
     <SectionCard
@@ -109,12 +168,85 @@ export function AssignmentsSection() {
         </Link>
       }
     >
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Search by resident or property")}
+          <input
+            type="search"
+            aria-label={t("Search by resident or property")}
+            value={filters.query}
+            onChange={(event) => patch({ query: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by ownership")}
+          <select
+            aria-label={t("Filter by ownership")}
+            value={filters.ownership}
+            onChange={(event) =>
+              patch({ ownership: event.target.value as OwnershipType | "" })
+            }
+            className={FIELD_CLASS}
+          >
+            <option value="">{t("All ownership types")}</option>
+            {OWNERSHIP_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {t(ownershipLabel(type))}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by community")}
+          <select
+            aria-label={t("Filter by community")}
+            value={filters.communityId ?? ""}
+            onChange={(event) =>
+              patch({
+                communityId:
+                  event.target.value === "" ? null : Number(event.target.value),
+              })
+            }
+            className={FIELD_CLASS}
+          >
+            <option value="">{t("All communities")}</option>
+            {(communities.data ?? []).map((community) => (
+              <option key={community.id} value={community.id}>
+                {community.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p
+          className="text-sm text-slate-600 dark:text-slate-400"
+          data-testid="assignment-match-count"
+        >
+          {visible.length === 1
+            ? t("{{count}} assignment matches.", { count: visible.length })
+            : t("{{count}} assignments match.", { count: visible.length })}
+        </p>
+        {active && (
+          <button
+            type="button"
+            onClick={() => setFilters(emptyAssignmentFilters())}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {t("Clear filters")}
+          </button>
+        )}
+      </div>
+
       <AsyncSection
         state={assignments}
         emptyMessage="No residents are linked to properties yet."
-        render={(rows) => (
+        isEmpty={() => visible.length === 0}
+        render={() => (
           <ul className="flex flex-col gap-3" data-testid="assignment-list">
-            {rows.map((assignment) => (
+            {visible.map((assignment) => (
               <AssignmentRow
                 key={assignment.id}
                 assignment={assignment}

@@ -107,3 +107,66 @@ Description: Add an idempotent seed script, runnable with one documented command
 ## 24. Write the README
 Goal: Let a new contributor set up, run, test, and explore the system end to end.
 Description: Write a README that describes the problem EFINGES solves and its expected behavior, summarizes the architecture and how the components fit together, and gives exact commands to start the full stack with Docker Compose, run the seed script, run unit and integration tests for both sides, and open the API docs, frontend, and Grafana. State clearly that cloud deployment is intentionally out of scope and that contractors, automatic billing, and advanced analytics are excluded from version one.
+
+## Phase F - Search and filters in list views
+
+Every list view gains a filter row between its section header and its list. The
+conventions for the whole phase:
+
+- A filter is applied **in memory** when the list is bounded by the caller's own
+  scope (a resident's units, the property tree, the global overview) and
+  **server-side** when the list can grow without bound (bills, incidences,
+  assignments, users, initiatives). A server-side filter is a new query
+  parameter on the existing list endpoint, re-exported to `openapi.yaml` with
+  `make openapi` and covered by a backend test.
+- Each view keeps its own filter markup; there is no shared filter component.
+  Every view follows the same layout: the filter row sits under the section
+  header, shows the number of matching rows, and offers a "Clear filters" action
+  once any filter is active.
+- Every new label goes into `frontend/src/i18n/en.json` and `es.json`.
+- Each task adds focused Vitest coverage for its filters, keeps the existing
+  tests green, and is validated and committed on its own.
+
+## 25. Add filters to the resident "My properties" list
+Goal: Let a resident narrow their own units by identifier, type, ownership, and tag.
+Description: Add a text search over the unit identifier, a unit-type selector (apartment, garage, storage), an ownership selector (owner, tenant), and a tag selector to `MyUnitsSection`. The list comes from `GET /auth/me/units`, which is bounded by the resident's own assignments, so every filter is applied in memory and no API change is needed. Show the number of matching units and a "Clear filters" action. Test that each filter narrows the list, that the filters combine, and that clearing restores every unit.
+
+## 26. Add filters to the resident "My bills" list
+Goal: Let a resident find a bill by description, unit, and due date.
+Description: Keep the existing status tabs with their per-status counts and add a text search over the bill description, a unit selector, a due-date range, and a sort order (due date or amount). The status tabs stay in memory so the counts remain consistent with the visible rows; the new filters are sent to `GET /bills` as `q` (case-insensitive description match), `due_from`, and `due_to`, and the sort is applied in memory. Extend the endpoint, re-export `openapi.yaml`, and test the new parameters on the backend and the filter row on the frontend.
+
+## 27. Add filters to the resident "My incidences" list
+Goal: Let a resident find an incidence by text, status, unit, and date.
+Description: Add a text search over the incidence title and description, a status selector (the four lifecycle stages), a unit selector, a date range over `created_at`, and a newest-first sort to `MyIncidencesSection`. The status and text filters are sent to `GET /incidences` as `status`, `q`, `created_from`, and `created_to`; the unit selector and sort are applied in memory. Extend the endpoint, re-export `openapi.yaml`, and test the new parameters on the backend and the filter row on the frontend.
+
+## 28. Add filters to the resident "Open initiatives" list
+Goal: Let a resident find an initiative by text and closing date.
+Description: Add a text search over the initiative title and description, a "closing within" selector (this week, this month, any), and a sort by close date to `OpenInitiativesSection`. The text search is sent to `GET /initiatives` as `q`; the closing window and sort are applied in memory on the already-fetched open initiatives. Extend the endpoint, re-export `openapi.yaml`, and test the new parameter on the backend and the filter row on the frontend.
+
+## 29. Extend the manager property tree filters
+Goal: Let a manager narrow the tree by building name and tag as well as community and unit.
+Description: Keep the existing community-name, unit-name, and unit-type filters and add a building-name search and a tag selector. The tag filter is sent to `GET /units` as the existing `tag_id` parameter, so the tree only loads the units that carry the tag; the building-name search is applied in memory alongside the other name filters. Keep the existing rule that a community or building with no matching child is hidden, and add a "Clear filters" action. Test the new filters and their combination with the existing ones.
+
+## 30. Add filters to the manager assignments list
+Goal: Let a manager find an assignment by resident, unit, and ownership.
+Description: Add a text search that matches the resident email or the unit identifier, an ownership selector (owner, tenant), and a community selector to `AssignmentsSection`. The text search and ownership are sent to `GET /assignments` as `q` and `ownership_type`; the community selector is applied in memory against the embedded unit. Extend the endpoint, re-export `openapi.yaml`, and test the new parameters on the backend and the filter row on the frontend.
+
+## 31. Add filters to the manager bills list
+Goal: Let a manager find a bill by status, unit, text, amount, and due date.
+Description: Add a status selector (pending, paid, overdue), a unit selector, a text search over the description, an amount range, and a due-date range to `ManagerBillsSection`. Every filter is sent to `GET /bills`: the existing `status` and `unit_id` plus new `q`, `min_amount`, `max_amount`, `due_from`, and `due_to`. Extend the endpoint, re-export `openapi.yaml`, and test the new parameters on the backend and the filter row on the frontend.
+
+## 32. Add filters to the manager incidences list
+Goal: Let a manager find an incidence by status, text, unit, and date.
+Description: Keep the existing status filter and add a text search over the title and description, a unit selector, a date range over `created_at`, and a sort order (newest or oldest first) to `ManagerIncidencesSection`. The status, text, and date filters are sent to `GET /incidences` as `status`, `q`, `created_from`, and `created_to`; the unit selector and sort are applied in memory. Extend the endpoint, re-export `openapi.yaml`, and test the new parameters on the backend and the filter row on the frontend.
+
+## 33. Add filters to the manager initiatives list
+Goal: Let a manager find an initiative by state, text, and eligible scope.
+Description: Add an open/closed/all selector, a text search over the title and description, and a scope filter (community, building, unit type, tag) to `InitiativesSection`. The state and text filters are sent to `GET /initiatives` as the existing `is_open` plus new `q`; the scope filter is applied in memory against each initiative's stored `scope`, matching an initiative when its scope includes the selected value or is empty. Extend the endpoint, re-export `openapi.yaml`, and test the new parameter on the backend and the filter row on the frontend.
+
+## 34. Add filters to the administrator users list
+Goal: Let an administrator find an account by email as well as role and status.
+Description: Keep the existing role and status selectors and add a text search over the email plus a sort order (email, role, or newest first) to `UsersSection`. The text search is sent to `GET /users` as `q`; the sort is applied in memory. Extend the endpoint, re-export `openapi.yaml`, and test the new parameter on the backend and the filter row on the frontend.
+
+## 35. Add filters to the administrator global overview
+Goal: Let an administrator narrow the firm-wide tree by name, type, and tag.
+Description: Add a community-name search, a building-name search, a unit-identifier search, a unit-type selector, and a tag selector to `GlobalOverviewSection`. The three lists come from `GET /communities`, `GET /buildings`, and `GET /units`, which the administrator reads in full, so every filter is applied in memory while the tree is assembled. Hide a community or building with no matching child, show the number of matching units, and add a "Clear filters" action. Test each filter and their combination.

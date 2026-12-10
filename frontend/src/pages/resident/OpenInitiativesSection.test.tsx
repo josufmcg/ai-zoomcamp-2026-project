@@ -8,18 +8,25 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { jsonResponse, makeSession, renderWithProviders } from "../../test/helpers";
 import { OpenInitiativesSection } from "./OpenInitiativesSection";
+
+/** An ISO date `days` from today, so the window tests never depend on the clock. */
+function isoDaysFromToday(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return date.toISOString().slice(0, 10);
+}
 
 const INITIATIVE = {
   id: 1,
   title: "Bike racks in the courtyard",
   description: "Should we install two bike racks?",
   opens_at: "2026-01-01",
-  closes_at: "2026-12-31",
+  closes_at: isoDaysFromToday(3),
   is_open: true,
   scope: {
     community_ids: [],
@@ -32,6 +39,15 @@ const INITIATIVE = {
     { id: 11, label: "Yes", position: 0, votes: 0 },
     { id: 12, label: "No", position: 1, votes: 0 },
   ],
+};
+
+/** A second open initiative that closes later, for the sort and window tests. */
+const LATER_INITIATIVE = {
+  ...INITIATIVE,
+  id: 2,
+  title: "New benches",
+  description: "Should we add benches?",
+  closes_at: isoDaysFromToday(60),
 };
 
 // Unit 12 already voted (vote_id set), so it must never receive a second ballot.
@@ -60,7 +76,7 @@ const ELIGIBLE = [
 ];
 
 /** Mock the initiative list, the eligible units, and the vote endpoint. */
-function mockApi() {
+function mockApi(initiatives: unknown = [INITIATIVE]) {
   const voteBodies: Array<{ unit_id: number; option_id: number }> = [];
   const fetchMock = vi
     .spyOn(globalThis, "fetch")
@@ -87,7 +103,7 @@ function mockApi() {
         );
       }
       if (url.includes("/initiatives")) {
-        return jsonResponse([INITIATIVE]);
+        return jsonResponse(initiatives);
       }
       throw new Error(`Unexpected request to ${method} ${url}`);
     });
@@ -168,5 +184,108 @@ describe("OpenInitiativesSection", () => {
 
     await user.selectOptions(screen.getByLabelText("Option for A-101"), "11");
     expect(submit).toBeEnabled();
+  });
+
+  it("sends the text search to the API", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi();
+    renderWithProviders(
+      <OpenInitiativesSection />,
+      makeSession("resident"),
+      "/resident",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toBeInTheDocument(),
+    );
+    await user.type(
+      screen.getByLabelText("Search by title or description"),
+      "bike",
+    );
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) => String(input).includes("q=bike")),
+      ).toBe(true),
+    );
+  });
+
+  it("filters by closing window and sorts in memory", async () => {
+    const user = userEvent.setup();
+    mockApi([INITIATIVE, LATER_INITIATIVE]);
+    renderWithProviders(
+      <OpenInitiativesSection />,
+      makeSession("resident"),
+      "/resident",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toHaveTextContent(
+        "2 initiatives match.",
+      ),
+    );
+
+    // Initiative 1 closes in three days and initiative 2 in sixty, so a
+    // one-week window keeps only the first.
+    await user.selectOptions(screen.getByLabelText("Closing window"), "week");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toHaveTextContent(
+        "1 initiative matches.",
+      ),
+    );
+    expect(screen.getByTestId("initiative-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("initiative-2")).not.toBeInTheDocument();
+  });
+
+  it("orders the rows by close date and can reverse them", async () => {
+    const user = userEvent.setup();
+    mockApi([LATER_INITIATIVE, INITIATIVE]);
+    renderWithProviders(
+      <OpenInitiativesSection />,
+      makeSession("resident"),
+      "/resident",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toHaveTextContent(
+        "2 initiatives match.",
+      ),
+    );
+
+    const order = () =>
+      within(screen.getByTestId("initiative-list"))
+        .getAllByTestId(/^initiative-\d+$/)
+        .map((row) => row.getAttribute("data-testid"));
+
+    expect(order()).toEqual(["initiative-1", "initiative-2"]);
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "closing_latest");
+
+    expect(order()).toEqual(["initiative-2", "initiative-1"]);
+  });
+
+  it("clears every filter", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <OpenInitiativesSection />,
+      makeSession("resident"),
+      "/resident",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("initiative-match-count")).toBeInTheDocument(),
+    );
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "closing_latest");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Sort by")).toHaveValue("closing_soonest"),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -263,4 +263,84 @@ describe("ManagerBillsSection", () => {
     );
     expect(screen.getByTestId("attachments-empty-2")).toBeInTheDocument();
   });
+
+  it("sends every filter to the API", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi();
+    renderWithProviders(
+      <ManagerBillsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("bill-match-count")).toHaveTextContent(
+        "2 bills match.",
+      ),
+    );
+
+    await user.selectOptions(screen.getByLabelText("Filter by status"), "paid");
+    await user.type(screen.getByLabelText("Search by description"), "garage");
+    await user.type(screen.getByLabelText("Minimum amount"), "10.00");
+    await user.type(screen.getByLabelText("Maximum amount"), "50.00");
+    await user.type(screen.getByLabelText("Due from"), "2026-01-01");
+    await user.type(screen.getByLabelText("Due to"), "2026-02-01");
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) => {
+          const url = String(input);
+          return (
+            url.includes("status=paid") &&
+            url.includes("q=garage") &&
+            url.includes("min_amount=10.00") &&
+            url.includes("max_amount=50.00") &&
+            url.includes("due_from=2026-01-01") &&
+            url.includes("due_to=2026-02-01")
+          );
+        }),
+      ).toBe(true),
+    );
+  });
+
+  it("offers only the properties that appear in the bills", async () => {
+    mockApi();
+    renderWithProviders(
+      <ManagerBillsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() => expect(screen.getByTestId("bill-1")).toBeInTheDocument());
+
+    const propertySelect = screen.getByLabelText("Filter by property");
+    expect(propertySelect).toHaveTextContent("A-101");
+  });
+
+  it("clears every filter", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <ManagerBillsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("bill-match-count")).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by status"), "paid");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Filter by status")).toHaveValue(""),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+  });
 });

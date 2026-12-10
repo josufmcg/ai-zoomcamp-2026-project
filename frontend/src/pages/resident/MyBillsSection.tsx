@@ -1,5 +1,5 @@
 /**
- * "My bills" resident section (backlog task 15).
+ * "My bills" resident section (backlog tasks 15 and 26).
  *
  * Shows the bills for the resident's own properties with a status filter that
  * includes the computed `overdue` status. The backend already computed that
@@ -7,8 +7,10 @@
  * rows it was sent — it never derives a status from the dates itself. The
  * filtering rule lives in {@link filterBills} and is unit tested there.
  *
- * The list is fetched once and filtered in memory, which keeps the per-tab
- * counts consistent with the visible rows without a request per tab.
+ * Task 26 adds a description search, a unit selector, a due-date range, and a
+ * sort order. The status tabs stay in memory so their per-status counts always
+ * describe the rows on screen; the other filters travel to `GET /bills` as
+ * query parameters, so the request is repeated only when one of them changes.
  */
 
 import { useCallback, useMemo, useState } from "react";
@@ -19,10 +21,17 @@ import { billingApi } from "../../services";
 import type { Bill, BillDisplayStatus } from "../../types/billing";
 import {
   BILL_FILTERS,
+  BILL_SORTS,
   billFilterLabel,
+  billSortLabel,
   countBillsByFilter,
+  emptyBillFilters,
   filterBills,
+  isBillFilterActive,
+  sortBills,
   type BillFilter,
+  type BillFilters,
+  type BillSort,
 } from "./billFilter";
 import { BillAttachments } from "../BillAttachments";
 import { formatAmount, formatDate, unitTypeLabel } from "../format";
@@ -45,16 +54,55 @@ function statusLabel(status: BillDisplayStatus): string {
   return status.charAt(0).toUpperCase() + status.slice(1);
 }
 
+/** Shared styling for the filter inputs. */
+const FIELD_CLASS =
+  "rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
+
 export function MyBillsSection() {
   const { language, t } = useI18n();
   const [filter, setFilter] = useState<BillFilter>("all");
+  const [filters, setFilters] = useState<BillFilters>(emptyBillFilters);
 
-  const loadBills = useCallback(() => billingApi.listBills(), []);
-  const request = useAsync<Bill[]>(loadBills);
+  const loadBills = useCallback(
+    () =>
+      billingApi.listBills({
+        query: filters.query.trim() || undefined,
+        unitId: filters.unitId ?? undefined,
+        dueFrom: filters.dueFrom || undefined,
+        dueTo: filters.dueTo || undefined,
+      }),
+    [filters.query, filters.unitId, filters.dueFrom, filters.dueTo],
+  );
+  const request = useAsync<Bill[]>(loadBills, [
+    filters.query,
+    filters.unitId,
+    filters.dueFrom,
+    filters.dueTo,
+  ]);
 
   const bills = useMemo(() => request.data ?? [], [request.data]);
   const counts = useMemo(() => countBillsByFilter(bills), [bills]);
-  const visible = useMemo(() => filterBills(bills, filter), [bills, filter]);
+  const visible = useMemo(
+    () => sortBills(filterBills(bills, filter), filters.sort),
+    [bills, filter, filters.sort],
+  );
+  const unitOptions = useMemo(() => {
+    const byId = new Map<number, { id: number; identifier: string }>();
+    for (const bill of bills) {
+      byId.set(bill.unit_id, {
+        id: bill.unit_id,
+        identifier: bill.unit_identifier,
+      });
+    }
+    return [...byId.values()].sort((left, right) =>
+      left.identifier.localeCompare(right.identifier),
+    );
+  }, [bills]);
+  const active = isBillFilterActive(filters);
+
+  function patch(update: Partial<BillFilters>) {
+    setFilters((current) => ({ ...current, ...update }));
+  }
 
   return (
     <SectionCard
@@ -67,15 +115,15 @@ export function MyBillsSection() {
         aria-label={t("Bill status filter")}
       >
         {BILL_FILTERS.map((option) => {
-          const active = option === filter;
+          const activeTab = option === filter;
           return (
             <button
               key={option}
               type="button"
-              aria-pressed={active}
+              aria-pressed={activeTab}
               onClick={() => setFilter(option)}
               className={`rounded-md border px-3 py-1.5 text-sm font-medium transition ${
-                active
+                activeTab
                   ? "border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900"
                   : "border-slate-300 text-slate-700 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
               }`}
@@ -87,6 +135,95 @@ export function MyBillsSection() {
             </button>
           );
         })}
+      </div>
+
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Search by description")}
+          <input
+            type="search"
+            aria-label={t("Search by description")}
+            value={filters.query}
+            onChange={(event) => patch({ query: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by property")}
+          <select
+            aria-label={t("Filter by property")}
+            value={filters.unitId ?? ""}
+            onChange={(event) =>
+              patch({
+                unitId:
+                  event.target.value === "" ? null : Number(event.target.value),
+              })
+            }
+            className={FIELD_CLASS}
+          >
+            <option value="">{t("All properties")}</option>
+            {unitOptions.map((unit) => (
+              <option key={unit.id} value={unit.id}>
+                {unit.identifier}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Due from")}
+          <input
+            type="date"
+            aria-label={t("Due from")}
+            value={filters.dueFrom}
+            onChange={(event) => patch({ dueFrom: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Due to")}
+          <input
+            type="date"
+            aria-label={t("Due to")}
+            value={filters.dueTo}
+            onChange={(event) => patch({ dueTo: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Sort by")}
+          <select
+            aria-label={t("Sort by")}
+            value={filters.sort}
+            onChange={(event) => patch({ sort: event.target.value as BillSort })}
+            className={FIELD_CLASS}
+          >
+            {BILL_SORTS.map((sort) => (
+              <option key={sort} value={sort}>
+                {t(billSortLabel(sort))}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p
+          className="text-sm text-slate-600 dark:text-slate-400"
+          data-testid="bill-match-count"
+        >
+          {visible.length === 1
+            ? t("{{count}} bill matches.", { count: visible.length })
+            : t("{{count}} bills match.", { count: visible.length })}
+        </p>
+        {active && (
+          <button
+            type="button"
+            onClick={() => setFilters(emptyBillFilters())}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {t("Clear filters")}
+          </button>
+        )}
       </div>
 
       <AsyncSection

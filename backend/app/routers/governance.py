@@ -19,7 +19,7 @@ from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -136,16 +136,28 @@ def _initiative_read(session: Session, initiative: Initiative) -> InitiativeRead
     )
 
 
+def _like_pattern(value: str) -> str:
+    """Build a case-insensitive ``LIKE`` pattern, escaping the wildcards.
+
+    A text search is free text, so a literal ``%`` or ``_`` typed by the user
+    must match itself rather than act as a wildcard.
+    """
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 @router.get("/initiatives", response_model=list[InitiativeRead])
 def list_initiatives(
     _user: CurrentUser,
     session: Annotated[Session, Depends(get_db)],
     is_open: Annotated[bool | None, Query()] = None,
+    q: Annotated[str | None, Query()] = None,
 ) -> list[InitiativeRead]:
     """List initiatives, optionally limited to the ones open today.
 
     Any signed-in user may list initiatives; ``?is_open=true`` is what the
     resident screens use to show only the votes that are currently running.
+    ``q`` matches the title or the description case-insensitively.
     """
     statement = (
         select(Initiative)
@@ -160,6 +172,14 @@ def list_initiatives(
         statement = statement.where(Initiative.opens_at <= today, Initiative.closes_at >= today)
     elif is_open is False:
         statement = statement.where((Initiative.closes_at < today) | (Initiative.opens_at > today))
+    if q is not None and q.strip():
+        pattern = _like_pattern(q.strip())
+        statement = statement.where(
+            or_(
+                Initiative.title.ilike(pattern, escape="\\"),
+                Initiative.description.ilike(pattern, escape="\\"),
+            )
+        )
     return [_initiative_read(session, row) for row in session.scalars(statement).all()]
 
 

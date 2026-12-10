@@ -1,5 +1,5 @@
 /**
- * Manager bills (backlog task 16).
+ * Manager bills (backlog tasks 16 and 31).
  *
  * Managers issue a manual bill for one of their properties and mark a bill paid.
  * Bills are listed through `GET /bills`, which the backend scopes to the
@@ -8,6 +8,10 @@
  *
  * Marking paid is a one-way transition: the backend rejects a second payment
  * with 409, so the button is hidden once the bill is paid.
+ *
+ * Task 31 adds a filter row: a status selector, a property selector, a
+ * description search, an amount range, and a due-date range. Every filter
+ * travels to `GET /bills`, so the server narrows the list before it is sent.
  */
 
 import { useCallback, useMemo, useState, type FormEvent } from "react";
@@ -16,8 +20,14 @@ import { Link } from "react-router-dom";
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
 import { billingApi, propertyApi } from "../../services";
-import type { Bill } from "../../types/billing";
+import { BILL_DISPLAY_STATUSES, type Bill } from "../../types/billing";
 import type { Unit } from "../../types/property";
+import {
+  amountBound,
+  emptyManagerBillFilters,
+  isManagerBillFilterActive,
+  type ManagerBillFilters,
+} from "./managerBillFilter";
 import { BillAttachments } from "../BillAttachments";
 import { formatAmount, formatDate, unitTypeLabel } from "../format";
 import {
@@ -26,6 +36,10 @@ import {
   SectionCard,
   StatusBadge,
 } from "../components";
+
+/** Shared styling for the filter inputs. */
+const FIELD_CLASS =
+  "rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
 
 /** Badge tone for a display status. */
 function statusTone(status: Bill["status"]) {
@@ -120,8 +134,59 @@ function BillRow({ bill, onChanged }: { bill: Bill; onChanged: () => void }) {
 
 export function ManagerBillsSection() {
   const { t } = useI18n();
-  const loadBills = useCallback(() => billingApi.listBills(), []);
-  const bills = useAsync<Bill[]>(loadBills);
+  const [filters, setFilters] = useState<ManagerBillFilters>(
+    emptyManagerBillFilters,
+  );
+
+  const loadBills = useCallback(
+    () =>
+      billingApi.listBills({
+        status: filters.status || undefined,
+        unitId: filters.unitId ?? undefined,
+        query: filters.query.trim() || undefined,
+        minAmount: amountBound(filters.minAmount),
+        maxAmount: amountBound(filters.maxAmount),
+        dueFrom: filters.dueFrom || undefined,
+        dueTo: filters.dueTo || undefined,
+      }),
+    [
+      filters.status,
+      filters.unitId,
+      filters.query,
+      filters.minAmount,
+      filters.maxAmount,
+      filters.dueFrom,
+      filters.dueTo,
+    ],
+  );
+  const bills = useAsync<Bill[]>(loadBills, [
+    filters.status,
+    filters.unitId,
+    filters.query,
+    filters.minAmount,
+    filters.maxAmount,
+    filters.dueFrom,
+    filters.dueTo,
+  ]);
+
+  const rows = useMemo(() => bills.data ?? [], [bills.data]);
+  const unitOptions = useMemo(() => {
+    const byId = new Map<number, { id: number; identifier: string }>();
+    for (const bill of rows) {
+      byId.set(bill.unit_id, {
+        id: bill.unit_id,
+        identifier: bill.unit_identifier,
+      });
+    }
+    return [...byId.values()].sort((left, right) =>
+      left.identifier.localeCompare(right.identifier),
+    );
+  }, [rows]);
+  const active = isManagerBillFilterActive(filters);
+
+  function patch(update: Partial<ManagerBillFilters>) {
+    setFilters((current) => ({ ...current, ...update }));
+  }
 
   return (
     <SectionCard
@@ -136,10 +201,125 @@ export function ManagerBillsSection() {
         </Link>
       }
     >
+      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by status")}
+          <select
+            aria-label={t("Filter by status")}
+            value={filters.status}
+            onChange={(event) =>
+              patch({ status: event.target.value as Bill["status"] | "" })
+            }
+            className={FIELD_CLASS}
+          >
+            <option value="">{t("All statuses")}</option>
+            {BILL_DISPLAY_STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {t(statusLabel(status))}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by property")}
+          <select
+            aria-label={t("Filter by property")}
+            value={filters.unitId ?? ""}
+            onChange={(event) =>
+              patch({
+                unitId:
+                  event.target.value === "" ? null : Number(event.target.value),
+              })
+            }
+            className={FIELD_CLASS}
+          >
+            <option value="">{t("All properties")}</option>
+            {unitOptions.map((unit) => (
+              <option key={unit.id} value={unit.id}>
+                {unit.identifier}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Search by description")}
+          <input
+            type="search"
+            aria-label={t("Search by description")}
+            value={filters.query}
+            onChange={(event) => patch({ query: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Minimum amount")}
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label={t("Minimum amount")}
+            value={filters.minAmount}
+            onChange={(event) => patch({ minAmount: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Maximum amount")}
+          <input
+            type="text"
+            inputMode="decimal"
+            aria-label={t("Maximum amount")}
+            value={filters.maxAmount}
+            onChange={(event) => patch({ maxAmount: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Due from")}
+          <input
+            type="date"
+            aria-label={t("Due from")}
+            value={filters.dueFrom}
+            onChange={(event) => patch({ dueFrom: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Due to")}
+          <input
+            type="date"
+            aria-label={t("Due to")}
+            value={filters.dueTo}
+            onChange={(event) => patch({ dueTo: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p
+          className="text-sm text-slate-600 dark:text-slate-400"
+          data-testid="bill-match-count"
+        >
+          {rows.length === 1
+            ? t("{{count}} bill matches.", { count: rows.length })
+            : t("{{count}} bills match.", { count: rows.length })}
+        </p>
+        {active && (
+          <button
+            type="button"
+            onClick={() => setFilters(emptyManagerBillFilters())}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {t("Clear filters")}
+          </button>
+        )}
+      </div>
+
       <AsyncSection
         state={bills}
         emptyMessage="No bills have been issued for your properties."
-        render={(rows) => (
+        isEmpty={() => rows.length === 0}
+        render={() => (
           <ul className="flex flex-col gap-3" data-testid="bill-list">
             {rows.map((bill) => (
               <BillRow key={bill.id} bill={bill} onChanged={bills.reload} />

@@ -204,6 +204,52 @@ def test_listing_can_filter_by_activation(
     assert [row["email"] for row in inactive] == ["gone@efinges.test"]
 
 
+def test_listing_can_search_by_email(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    admin = create_user("admin@efinges.test", role=UserRole.ADMINISTRATOR)
+    create_user("ana@efinges.test")
+    create_user("bob@efinges.test")
+    headers = auth_token(admin)
+
+    response = api_client.get("/users?q=ANA@", headers=headers)
+
+    assert [row["email"] for row in response.json()] == ["ana@efinges.test"]
+
+
+def test_the_email_search_treats_wildcards_literally(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """A typed ``%`` must match a literal percent sign, not every account."""
+    admin = create_user("admin@efinges.test", role=UserRole.ADMINISTRATOR)
+    create_user("100%@efinges.test")
+    create_user("bob@efinges.test")
+    headers = auth_token(admin)
+
+    response = api_client.get("/users?q=%25", headers=headers)
+
+    assert [row["email"] for row in response.json()] == ["100%@efinges.test"]
+
+
+def test_the_email_search_combines_with_the_role_filter(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    admin = create_user("admin@efinges.test", role=UserRole.ADMINISTRATOR)
+    create_user("ana@efinges.test", role=UserRole.MANAGER)
+    create_user("ana.resident@efinges.test")
+    headers = auth_token(admin)
+
+    response = api_client.get("/users?q=ana&role=resident", headers=headers)
+
+    assert [row["email"] for row in response.json()] == ["ana.resident@efinges.test"]
+
+
 # --- Updates ----------------------------------------------------------------
 
 

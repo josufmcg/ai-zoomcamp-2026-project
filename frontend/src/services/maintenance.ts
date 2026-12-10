@@ -17,6 +17,12 @@ export interface ListIncidencesParams {
   unitId?: number;
   /** Restrict to one lifecycle stage. */
   status?: IncidenceStatus;
+  /** Case-insensitive substring of the title or the description. */
+  query?: string;
+  /** Inclusive lower bound on the creation day (`YYYY-MM-DD`). */
+  createdFrom?: string;
+  /** Inclusive upper bound on the creation day (`YYYY-MM-DD`). */
+  createdTo?: string;
 }
 
 /** Request body for {@link createIncidence}. */
@@ -31,7 +37,13 @@ export function listIncidences(
   params: ListIncidencesParams = {},
 ): Promise<Incidence[]> {
   return api.get<Incidence[]>("/incidences", {
-    query: { unit_id: params.unitId, status: params.status },
+    query: {
+      unit_id: params.unitId,
+      status: params.status,
+      q: params.query,
+      created_from: params.createdFrom,
+      created_to: params.createdTo,
+    },
   });
 }
 

@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { jsonResponse, makeSession, renderWithProviders } from "../../test/helpers";
@@ -197,5 +197,95 @@ describe("MyBillsSection", () => {
       fetchMock.mock.calls.some(([input]) => String(input).includes("/files/5")),
     ).toBe(true);
     vi.unstubAllGlobals();
+  });
+
+  it("sends the description search to the API", async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockBills();
+    renderWithProviders(<MyBillsSection />, makeSession("resident"), "/resident");
+
+    await waitFor(() => expect(screen.getByTestId("bill-1")).toBeInTheDocument());
+    await user.type(screen.getByLabelText("Search by description"), "water");
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes("q=water"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("sends the due-date range to the API", async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockBills();
+    renderWithProviders(<MyBillsSection />, makeSession("resident"), "/resident");
+
+    await waitFor(() => expect(screen.getByTestId("bill-1")).toBeInTheDocument());
+    await user.type(screen.getByLabelText("Due from"), "2026-01-01");
+    await user.type(screen.getByLabelText("Due to"), "2026-02-01");
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(
+          ([input]) =>
+            String(input).includes("due_from=2026-01-01") &&
+            String(input).includes("due_to=2026-02-01"),
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("offers only the properties that appear in the bills", async () => {
+    mockBills();
+    renderWithProviders(<MyBillsSection />, makeSession("resident"), "/resident");
+
+    await waitFor(() => expect(screen.getByTestId("bill-1")).toBeInTheDocument());
+
+    const propertySelect = screen.getByLabelText("Filter by property");
+    expect(propertySelect).toHaveTextContent("A-101");
+    expect(propertySelect).toHaveTextContent("G-1");
+  });
+
+  it("sorts the visible bills by amount", async () => {
+    const user = userEvent.setup();
+    mockBills();
+    renderWithProviders(<MyBillsSection />, makeSession("resident"), "/resident");
+
+    await waitFor(() => expect(screen.getByTestId("bill-1")).toBeInTheDocument());
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "amount");
+
+    const rows = within(screen.getByTestId("bill-list")).getAllByTestId(
+      /^bill-\d+$/,
+    );
+    // 120.00 (bill 1), 80.00 (bill 2), 40.00 (bill 3).
+    expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual([
+      "bill-1",
+      "bill-2",
+      "bill-3",
+    ]);
+  });
+
+  it("reports the match count and clears every filter", async () => {
+    const user = userEvent.setup();
+    mockBills();
+    renderWithProviders(<MyBillsSection />, makeSession("resident"), "/resident");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("bill-match-count")).toHaveTextContent(
+        "3 bills match.",
+      ),
+    );
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "amount");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Sort by")).toHaveValue("due_date"),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
   });
 });

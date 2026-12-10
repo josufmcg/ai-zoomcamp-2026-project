@@ -179,10 +179,106 @@ describe("ManagerIncidencesSection", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("incidence-1")).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "resolved" }));
+    await user.selectOptions(screen.getByLabelText("Filter by status"), "resolved");
 
     await waitFor(() =>
-      expect(screen.getByText(/No incidences are resolved/i)).toBeInTheDocument(),
+      expect(screen.getByTestId("incidence-match-count")).toHaveTextContent(
+        "0 incidences match.",
+      ),
     );
+    expect(screen.queryByTestId("incidence-1")).not.toBeInTheDocument();
+  });
+
+  it("sends the text, status, and date filters to the API", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi();
+    renderWithProviders(
+      <ManagerIncidencesSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("incidence-match-count")).toBeInTheDocument(),
+    );
+
+    await user.type(
+      screen.getByLabelText("Search by title or description"),
+      "leak",
+    );
+    await user.selectOptions(screen.getByLabelText("Filter by status"), "closed");
+    await user.type(screen.getByLabelText("Created from"), "2026-01-01");
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) => {
+          const url = String(input);
+          return (
+            url.includes("q=leak") &&
+            url.includes("status=closed") &&
+            url.includes("created_from=2026-01-01")
+          );
+        }),
+      ).toBe(true),
+    );
+  });
+
+  it("filters by unit and sorts in memory", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <ManagerIncidencesSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("incidence-match-count")).toHaveTextContent(
+        "2 incidences match.",
+      ),
+    );
+
+    // Both fixtures are on unit 10, so the selector offers it and keeps both.
+    await user.selectOptions(screen.getByLabelText("Filter by property"), "10");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("incidence-match-count")).toHaveTextContent(
+        "2 incidences match.",
+      ),
+    );
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "oldest");
+
+    const order = within(screen.getByTestId("incidence-list"))
+      .getAllByTestId(/^incidence-\d+$/)
+      .map((row) => row.getAttribute("data-testid"));
+    expect(order).toEqual(["incidence-1", "incidence-2"]);
+  });
+
+  it("clears every filter", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <ManagerIncidencesSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("incidence-match-count")).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "oldest");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Sort by")).toHaveValue("newest"),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
   });
 });

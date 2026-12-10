@@ -198,4 +198,83 @@ describe("UsersSection", () => {
     ).toBeInTheDocument();
     expect(patched).toHaveLength(0);
   });
+
+  it("sends the email search to the API", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi();
+    renderWithProviders(
+      <UsersSection />,
+      makeSession("administrator"),
+      "/admin",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("user-match-count")).toHaveTextContent(
+        "2 accounts match.",
+      ),
+    );
+
+    await user.type(screen.getByLabelText("Search by email"), "ana");
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) => String(input).includes("q=ana")),
+      ).toBe(true),
+    );
+  });
+
+  it("sorts the visible accounts in memory", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <UsersSection />,
+      makeSession("administrator"),
+      "/admin",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("user-match-count")).toHaveTextContent(
+        "2 accounts match.",
+      ),
+    );
+
+    const order = () =>
+      within(screen.getByTestId("user-list"))
+        .getAllByTestId(/^user-\d+$/)
+        .map((row) => row.getAttribute("data-testid"));
+
+    // Email order: admin@ (id 1) then ana@ (id 3).
+    expect(order()).toEqual(["user-1", "user-3"]);
+
+    await user.selectOptions(screen.getByLabelText("Sort by"), "newest");
+
+    expect(order()).toEqual(["user-3", "user-1"]);
+  });
+
+  it("clears every filter", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <UsersSection />,
+      makeSession("administrator"),
+      "/admin",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("user-match-count")).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by role"), "resident");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Filter by role")).toHaveValue(""),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+  });
 });

@@ -26,11 +26,11 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.dependencies import CurrentUser, get_db, require_role
-from app.models import Unit, UnitAssignment, User, UserRole
+from app.models import OwnershipType, Unit, UnitAssignment, User, UserRole
 from app.schemas import AssignmentCreate, AssignmentRead, MyUnitRead, UserRead
 
 router = APIRouter(tags=["assignments"])
@@ -119,14 +119,31 @@ def read_my_units(
     return units_for_user(session, user.id)
 
 
+def _like_pattern(value: str) -> str:
+    """Build a case-insensitive ``LIKE`` pattern, escaping the wildcards.
+
+    A text search is free text, so a literal ``%`` or ``_`` typed by the user
+    must match itself rather than act as a wildcard.
+    """
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 @router.get("/assignments", response_model=list[AssignmentRead])
 def list_assignments(
     _manager: ManagerUser,
     session: Annotated[Session, Depends(get_db)],
     user_id: Annotated[int | None, Query()] = None,
     unit_id: Annotated[int | None, Query()] = None,
+    q: Annotated[str | None, Query()] = None,
+    ownership_type: Annotated[OwnershipType | None, Query()] = None,
 ) -> list[UnitAssignment]:
-    """List assignments, optionally filtered by resident or unit."""
+    """List assignments, optionally filtered.
+
+    ``q`` matches the resident's email or the unit's identifier
+    case-insensitively, and ``ownership_type`` restricts to owned or rented
+    units. Every filter combines with AND.
+    """
     statement = (
         select(UnitAssignment)
         .options(
@@ -139,6 +156,16 @@ def list_assignments(
         statement = statement.where(UnitAssignment.user_id == user_id)
     if unit_id is not None:
         statement = statement.where(UnitAssignment.unit_id == unit_id)
+    if ownership_type is not None:
+        statement = statement.where(UnitAssignment.ownership_type == ownership_type)
+    if q is not None and q.strip():
+        pattern = _like_pattern(q.strip())
+        statement = statement.where(
+            or_(
+                UnitAssignment.user.has(User.email.ilike(pattern, escape="\\")),
+                UnitAssignment.unit.has(Unit.identifier.ilike(pattern, escape="\\")),
+            )
+        )
     return list(session.scalars(statement).all())
 
 

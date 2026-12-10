@@ -1,5 +1,5 @@
 /**
- * "Open initiatives" resident section (backlog task 15).
+ * "Open initiatives" resident section (backlog tasks 15 and 28).
  *
  * Lists the initiatives that are open for voting and, for each one, the
  * caller's eligible properties. Voting is **one ballot per eligible owned property**, so
@@ -9,9 +9,13 @@
  *
  * A unit that has already voted comes back from the API with a `vote_id`, so it
  * is shown as "voted" and is never sent a second ballot.
+ *
+ * Task 28 adds a filter row: a text search, a closing window, and a sort order.
+ * The text search travels to `GET /initiatives`; the closing window and sort are
+ * applied in memory by {@link ./initiativeFilter}.
  */
 
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useMemo, useState, type FormEvent } from "react";
 
 import { useAsync } from "../../hooks/useAsync";
 import { useI18n } from "../../i18n/I18nContext";
@@ -21,6 +25,18 @@ import type {
   Initiative,
   InitiativeOption,
 } from "../../types/governance";
+import {
+  applyInitiativeFilters,
+  CLOSING_WINDOWS,
+  closingWindowLabel,
+  emptyInitiativeFilters,
+  INITIATIVE_SORTS,
+  initiativeSortLabel,
+  isInitiativeFilterActive,
+  type ClosingWindow,
+  type InitiativeFilters,
+  type InitiativeSort,
+} from "./initiativeFilter";
 import {
   clearBallot,
   pendingBallots,
@@ -35,6 +51,10 @@ import {
   SectionCard,
   StatusBadge,
 } from "../components";
+
+/** Shared styling for the filter inputs. */
+const FIELD_CLASS =
+  "rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
 
 /** Voting form for one open initiative. */
 function InitiativeVoteCard({ initiative }: { initiative: Initiative }) {
@@ -259,23 +279,111 @@ function EligibleUnitRow({
 }
 
 export function OpenInitiativesSection() {
-  const loadOpen = useCallback(
-    () => governanceApi.listInitiatives({ isOpen: true }),
-    [],
+  const { t } = useI18n();
+  const [filters, setFilters] = useState<InitiativeFilters>(
+    emptyInitiativeFilters,
   );
-  const initiatives = useAsync<Initiative[]>(loadOpen);
+
+  const loadOpen = useCallback(
+    () =>
+      governanceApi.listInitiatives({
+        isOpen: true,
+        query: filters.query.trim() || undefined,
+      }),
+    [filters.query],
+  );
+  const initiatives = useAsync<Initiative[]>(loadOpen, [filters.query]);
+
+  const rows = useMemo(() => initiatives.data ?? [], [initiatives.data]);
+  const visible = useMemo(
+    () => applyInitiativeFilters(rows, filters),
+    [rows, filters],
+  );
+  const active = isInitiativeFilterActive(filters);
+
+  function patch(update: Partial<InitiativeFilters>) {
+    setFilters((current) => ({ ...current, ...update }));
+  }
 
   return (
     <SectionCard
       title="Open initiatives"
       description="Community votes you can take part in. You cast one ballot per eligible property."
     >
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Search by title or description")}
+          <input
+            type="search"
+            aria-label={t("Search by title or description")}
+            value={filters.query}
+            onChange={(event) => patch({ query: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Closing window")}
+          <select
+            aria-label={t("Closing window")}
+            value={filters.closing}
+            onChange={(event) =>
+              patch({ closing: event.target.value as ClosingWindow })
+            }
+            className={FIELD_CLASS}
+          >
+            {CLOSING_WINDOWS.map((window) => (
+              <option key={window} value={window}>
+                {t(closingWindowLabel(window))}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Sort by")}
+          <select
+            aria-label={t("Sort by")}
+            value={filters.sort}
+            onChange={(event) =>
+              patch({ sort: event.target.value as InitiativeSort })
+            }
+            className={FIELD_CLASS}
+          >
+            {INITIATIVE_SORTS.map((sort) => (
+              <option key={sort} value={sort}>
+                {t(initiativeSortLabel(sort))}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p
+          className="text-sm text-slate-600 dark:text-slate-400"
+          data-testid="initiative-match-count"
+        >
+          {visible.length === 1
+            ? t("{{count}} initiative matches.", { count: visible.length })
+            : t("{{count}} initiatives match.", { count: visible.length })}
+        </p>
+        {active && (
+          <button
+            type="button"
+            onClick={() => setFilters(emptyInitiativeFilters())}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {t("Clear filters")}
+          </button>
+        )}
+      </div>
+
       <AsyncSection
         state={initiatives}
         emptyMessage="There are no open initiatives right now."
-        render={(rows) => (
+        isEmpty={() => visible.length === 0}
+        render={() => (
           <ul className="flex flex-col gap-4" data-testid="initiative-list">
-            {rows.map((initiative) => (
+            {visible.map((initiative) => (
               <InitiativeVoteCard
                 key={initiative.id}
                 initiative={initiative}

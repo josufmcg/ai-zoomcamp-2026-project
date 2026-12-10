@@ -7,7 +7,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import {
@@ -26,6 +26,14 @@ const RESIDENTS = [
 const UNITS = [
   { id: 10, building_id: 5, identifier: "A-101", unit_type: "apartment", tags: [] },
 ];
+const BUILDINGS = [
+  { id: 5, community_id: 1, name: "Block A", tags: [] },
+  { id: 7, community_id: 2, name: "Block B", tags: [] },
+];
+const COMMUNITIES = [
+  { id: 1, name: "Riverside" },
+  { id: 2, name: "Lakeside" },
+];
 const ASSIGNMENTS = [
   {
     id: 20,
@@ -34,6 +42,14 @@ const ASSIGNMENTS = [
     ownership_type: "owner",
     user: { id: 3, email: "ana@efinges.test", role: "resident", is_active: true },
     unit: { id: 10, building_id: 5, identifier: "A-101", unit_type: "apartment", tags: [] },
+  },
+  {
+    id: 21,
+    user_id: 4,
+    unit_id: 11,
+    ownership_type: "tenant",
+    user: { id: 4, email: "bob@efinges.test", role: "resident", is_active: true },
+    unit: { id: 11, building_id: 7, identifier: "G-01", unit_type: "garage", tags: [] },
   },
 ];
 
@@ -60,6 +76,12 @@ function mockApi(assignments: unknown[] = ASSIGNMENTS) {
       }
       if (url.includes("/residents")) {
         return jsonResponse(RESIDENTS);
+      }
+      if (url.includes("/buildings")) {
+        return jsonResponse(BUILDINGS);
+      }
+      if (url.includes("/communities")) {
+        return jsonResponse(COMMUNITIES);
       }
       if (url.includes("/units")) {
         return jsonResponse(UNITS);
@@ -137,8 +159,103 @@ describe("AssignmentsSection", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("assignment-20")).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(
+      within(screen.getByTestId("assignment-20")).getByRole("button", {
+        name: "Remove",
+      }),
+    );
 
     await waitFor(() => expect(deleted).toEqual([20]));
+  });
+
+  it("sends the text and ownership filters to the API", async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = mockApi();
+    renderWithProviders(
+      <AssignmentsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("assignment-match-count")).toHaveTextContent(
+        "2 assignments match.",
+      ),
+    );
+
+    await user.type(
+      screen.getByLabelText("Search by resident or property"),
+      "ana",
+    );
+    await user.selectOptions(
+      screen.getByLabelText("Filter by ownership"),
+      "tenant",
+    );
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) => {
+          const url = String(input);
+          return url.includes("q=ana") && url.includes("ownership_type=tenant");
+        }),
+      ).toBe(true),
+    );
+  });
+
+  it("filters by community in memory", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <AssignmentsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("assignment-match-count")).toHaveTextContent(
+        "2 assignments match.",
+      ),
+    );
+
+    // Assignment 20 is in building 5 (community 1); assignment 21 in building 7
+    // (community 2).
+    await user.selectOptions(screen.getByLabelText("Filter by community"), "2");
+
+    await waitFor(() =>
+      expect(screen.getByTestId("assignment-match-count")).toHaveTextContent(
+        "1 assignment matches.",
+      ),
+    );
+    expect(screen.getByTestId("assignment-21")).toBeInTheDocument();
+    expect(screen.queryByTestId("assignment-20")).not.toBeInTheDocument();
+  });
+
+  it("clears every filter", async () => {
+    const user = userEvent.setup();
+    mockApi();
+    renderWithProviders(
+      <AssignmentsSection />,
+      makeSession("manager"),
+      "/manager",
+    );
+
+    await waitFor(() =>
+      expect(screen.getByTestId("assignment-match-count")).toBeInTheDocument(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Filter by community"), "2");
+    await user.click(screen.getByRole("button", { name: "Clear filters" }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("assignment-match-count")).toHaveTextContent(
+        "2 assignments match.",
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear filters" }),
+    ).not.toBeInTheDocument();
   });
 });

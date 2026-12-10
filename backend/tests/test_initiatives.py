@@ -34,6 +34,7 @@ def _create_initiative(
     headers: dict[str, str],
     *,
     title: str = "Repaint the facade",
+    description: str = "Should we repaint the facade this year?",
     options: list[str] | None = None,
     opens_at: date = YESTERDAY,
     closes_at: date = TOMORROW,
@@ -43,7 +44,7 @@ def _create_initiative(
         "/initiatives",
         json={
             "title": title,
-            "description": "Should we repaint the facade this year?",
+            "description": description,
             "opens_at": opens_at.isoformat(),
             "closes_at": closes_at.isoformat(),
             "options": [{"label": label} for label in (options or ["Yes", "No"])],
@@ -543,6 +544,94 @@ def test_filtering_open_and_closed_initiatives(
 
     assert [row["id"] for row in open_listing.json()] == [open_one["id"]]
     assert [row["id"] for row in closed_listing.json()] == [closed["id"]]
+
+
+# --- Text filter (backlog task 28) ------------------------------------------
+
+
+def test_the_text_filter_matches_the_title_or_the_description(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    headers = auth_token(manager)
+    by_title = _create_initiative(
+        api_client, headers, title="Bike racks", description="Two racks by the door."
+    ).json()
+    by_description = _create_initiative(
+        api_client, headers, title="New benches", description="Benches for the courtyard."
+    ).json()
+    _create_initiative(api_client, headers, title="Repaint the facade", description="A fresh coat.")
+
+    response = api_client.get("/initiatives?q=BENCH", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [by_description["id"]]
+    assert by_title["id"] != by_description["id"]
+
+
+def test_the_text_filter_matches_the_description(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """The description is searched too, not only the title."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    headers = auth_token(manager)
+    _create_initiative(
+        api_client, headers, title="Bike racks", description="Two racks by the door."
+    )
+    expected = _create_initiative(
+        api_client, headers, title="New benches", description="Benches for the courtyard."
+    ).json()
+
+    response = api_client.get("/initiatives?q=courtyard", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [expected["id"]]
+
+
+def test_the_text_filter_treats_wildcards_literally(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """A typed ``%`` must match a literal percent sign, not every initiative."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    headers = auth_token(manager)
+    discount = _create_initiative(
+        api_client, headers, title="10% discount", description="A discount for all."
+    ).json()
+    _create_initiative(
+        api_client, headers, title="Bike racks", description="Two racks by the door."
+    )
+
+    response = api_client.get("/initiatives?q=%25", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [discount["id"]]
+
+
+def test_the_text_filter_combines_with_the_open_filter(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    headers = auth_token(manager)
+    open_bikes = _create_initiative(
+        api_client, headers, title="Bike racks", description="Two racks by the door."
+    ).json()
+    _create_initiative(
+        api_client,
+        headers,
+        title="Bike storage",
+        description="A locked room for bikes.",
+        opens_at=TODAY - timedelta(days=10),
+        closes_at=YESTERDAY,
+    )
+
+    response = api_client.get("/initiatives?is_open=true&q=bike", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [open_bikes["id"]]
 
 
 # --- Ballot bookkeeping -----------------------------------------------------

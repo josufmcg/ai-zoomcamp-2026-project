@@ -13,6 +13,7 @@ community, and a resident needs the unit to be one of theirs.
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -58,18 +59,35 @@ def _load_unit(session: Session, unit_id: int) -> Unit:
     return unit
 
 
+def _like_pattern(value: str) -> str:
+    """Build a case-insensitive ``LIKE`` pattern, escaping the wildcards.
+
+    A description search is free text, so a literal ``%`` or ``_`` typed by the
+    user must match itself rather than act as a wildcard.
+    """
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 @router.get("/bills", response_model=list[BillRead])
 def list_bills(
     user: CurrentUser,
     session: Annotated[Session, Depends(get_db)],
     unit_id: Annotated[int | None, Query()] = None,
     bill_status: Annotated[BillDisplayStatus | None, Query(alias="status")] = None,
+    q: Annotated[str | None, Query()] = None,
+    due_from: Annotated[date | None, Query()] = None,
+    due_to: Annotated[date | None, Query()] = None,
+    min_amount: Annotated[Decimal | None, Query()] = None,
+    max_amount: Annotated[Decimal | None, Query()] = None,
 ) -> list[BillRead]:
     """List bills visible to the caller, optionally filtered.
 
     Residents only see bills for their own units. ``status`` filters on the
     computed status, so ``status=overdue`` returns pending bills past their
-    due date without changing anything in the database.
+    due date without changing anything in the database. ``q`` matches the
+    description case-insensitively, ``due_from``/``due_to`` bound the due date
+    inclusively, and ``min_amount``/``max_amount`` bound the amount inclusively.
     """
     today = date.today()
     statement = (
@@ -92,6 +110,16 @@ def list_bills(
 
     if unit_id is not None:
         statement = statement.where(Bill.unit_id == unit_id)
+    if q is not None and q.strip():
+        statement = statement.where(Bill.description.ilike(_like_pattern(q.strip()), escape="\\"))
+    if due_from is not None:
+        statement = statement.where(Bill.due_date >= due_from)
+    if due_to is not None:
+        statement = statement.where(Bill.due_date <= due_to)
+    if min_amount is not None:
+        statement = statement.where(Bill.amount >= min_amount)
+    if max_amount is not None:
+        statement = statement.where(Bill.amount <= max_amount)
 
     bills = list(session.scalars(statement).all())
     responses = [BillRead.from_bill(bill, today=today) for bill in bills]

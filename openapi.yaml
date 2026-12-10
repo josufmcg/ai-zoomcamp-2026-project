@@ -1121,7 +1121,14 @@ openapi: 3.1.0
 paths:
   /assignments:
     get:
-      description: List assignments, optionally filtered by resident or unit.
+      description: 'List assignments, optionally filtered.
+
+
+        ``q`` matches the resident''s email or the unit''s identifier
+
+        case-insensitively, and ``ownership_type`` restricts to owned or rented
+
+        units. Every filter combines with AND.'
       operationId: list_assignments_assignments_get
       parameters:
       - in: query
@@ -1140,6 +1147,22 @@ paths:
           - type: integer
           - type: 'null'
           title: Unit Id
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - in: query
+        name: ownership_type
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/OwnershipType'
+          - type: 'null'
+          title: Ownership Type
       responses:
         '200':
           content:
@@ -1297,7 +1320,11 @@ paths:
 
         computed status, so ``status=overdue`` returns pending bills past their
 
-        due date without changing anything in the database.'
+        due date without changing anything in the database. ``q`` matches the
+
+        description case-insensitively, ``due_from``/``due_to`` bound the due date
+
+        inclusively, and ``min_amount``/``max_amount`` bound the amount inclusively.'
       operationId: list_bills_bills_get
       parameters:
       - in: query
@@ -1316,6 +1343,50 @@ paths:
           - $ref: '#/components/schemas/BillDisplayStatus'
           - type: 'null'
           title: Status
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - in: query
+        name: due_from
+        required: false
+        schema:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Due From
+      - in: query
+        name: due_to
+        required: false
+        schema:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Due To
+      - in: query
+        name: min_amount
+        required: false
+        schema:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Min Amount
+      - in: query
+        name: max_amount
+        required: false
+        schema:
+          anyOf:
+          - type: number
+          - type: string
+          - type: 'null'
+          title: Max Amount
       responses:
         '200':
           content:
@@ -1874,7 +1945,16 @@ paths:
       summary: Healthz
   /incidences:
     get:
-      description: List incidences visible to the caller, optionally filtered.
+      description: 'List incidences visible to the caller, optionally filtered.
+
+
+        ``q`` matches the title or the description case-insensitively.
+
+        ``created_from``/``created_to`` are calendar days and both are inclusive:
+
+        the upper bound is compared against the start of the following day, so an
+
+        incidence created at any time on ``created_to`` is included.'
       operationId: list_incidences_incidences_get
       parameters:
       - in: query
@@ -1893,6 +1973,32 @@ paths:
           - $ref: '#/components/schemas/IncidenceStatus'
           - type: 'null'
           title: Status
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - in: query
+        name: created_from
+        required: false
+        schema:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Created From
+      - in: query
+        name: created_to
+        required: false
+        schema:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Created To
       responses:
         '200':
           content:
@@ -2099,7 +2205,9 @@ paths:
 
         Any signed-in user may list initiatives; ``?is_open=true`` is what the
 
-        resident screens use to show only the votes that are currently running.'
+        resident screens use to show only the votes that are currently running.
+
+        ``q`` matches the title or the description case-insensitively.'
       operationId: list_initiatives_initiatives_get
       parameters:
       - in: query
@@ -2110,6 +2218,14 @@ paths:
           - type: boolean
           - type: 'null'
           title: Is Open
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
       responses:
         '200':
           content:
@@ -2685,7 +2801,10 @@ paths:
       - properties
   /users:
     get:
-      description: List accounts, optionally filtered by role or activation state.
+      description: 'List accounts, optionally filtered by role, activation state, or email.
+
+
+        ``q`` matches the email case-insensitively. Every filter combines with AND.'
       operationId: list_users_users_get
       parameters:
       - in: query
@@ -2704,6 +2823,14 @@ paths:
           - type: boolean
           - type: 'null'
           title: Is Active
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
       responses:
         '200':
           content:

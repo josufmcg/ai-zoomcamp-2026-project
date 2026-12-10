@@ -8,6 +8,7 @@ another resident's incidence.
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -487,3 +488,158 @@ def test_a_manager_can_combine_their_scope_with_the_unit_and_status_filters(
     assert len(unfiltered.json()) == 2
     assert [row["id"] for row in by_unit.json()] == [apartment_incidence["id"]]
     assert len(by_status.json()) == 2
+
+
+# --- Text and date filters (backlog task 27) --------------------------------
+
+
+def test_the_text_filter_matches_the_title_or_the_description(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    resident = create_user("resident@efinges.test")
+    tree = create_property_tree()
+    assign_unit(resident, tree.apartment, OwnershipType.OWNER)
+    headers = auth_token(resident)
+    by_title = _submit(api_client, headers, unit_id=tree.apartment.id, title="Leaking tap").json()
+    by_description = _submit(
+        api_client,
+        headers,
+        unit_id=tree.apartment.id,
+        title="Broken lift",
+        description="The lift leaks oil on the floor.",
+    ).json()
+    _submit(
+        api_client,
+        headers,
+        unit_id=tree.apartment.id,
+        title="Noisy neighbour",
+        description="Loud music at night.",
+    )
+
+    response = api_client.get("/incidences?q=LEAK", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [
+        by_title["id"],
+        by_description["id"],
+    ]
+
+
+def test_the_text_filter_treats_wildcards_literally(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """A typed ``%`` must match a literal percent sign, not every incidence."""
+    resident = create_user("resident@efinges.test")
+    tree = create_property_tree()
+    assign_unit(resident, tree.apartment, OwnershipType.OWNER)
+    headers = auth_token(resident)
+    discount = _submit(
+        api_client, headers, unit_id=tree.apartment.id, title="10% discount missing"
+    ).json()
+    _submit(api_client, headers, unit_id=tree.apartment.id, title="Broken lift")
+
+    response = api_client.get("/incidences?q=%25", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [discount["id"]]
+
+
+def test_the_creation_date_range_is_inclusive(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+    db_session: Session,
+) -> None:
+    """Both bounds are calendar days and inclusive, so a row created on either end matches."""
+    resident = create_user("resident@efinges.test")
+    tree = create_property_tree()
+    assign_unit(resident, tree.apartment, OwnershipType.OWNER)
+    headers = auth_token(resident)
+    before = _submit(api_client, headers, unit_id=tree.apartment.id, title="Before").json()
+    on_first = _submit(api_client, headers, unit_id=tree.apartment.id, title="First").json()
+    on_second = _submit(api_client, headers, unit_id=tree.apartment.id, title="Second").json()
+    after = _submit(api_client, headers, unit_id=tree.apartment.id, title="After").json()
+
+    # The endpoint stamps ``created_at`` itself, so the rows are spread over
+    # four consecutive days to make the bounds unambiguous.
+    db_session.expire_all()
+    base = db_session.get(Incidence, before["id"]).created_at
+    for offset, row_id in enumerate((before["id"], on_first["id"], on_second["id"], after["id"])):
+        row = db_session.get(Incidence, row_id)
+        assert row is not None
+        row.created_at = base + timedelta(days=offset)
+    db_session.commit()
+
+    lower = (base + timedelta(days=1)).date().isoformat()
+    upper = (base + timedelta(days=2)).date().isoformat()
+
+    response = api_client.get(
+        f"/incidences?created_from={lower}&created_to={upper}", headers=headers
+    )
+
+    assert [row["id"] for row in response.json()] == [on_first["id"], on_second["id"]]
+
+
+def test_the_creation_date_range_excludes_a_later_day(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+    db_session: Session,
+) -> None:
+    """A row created after ``created_to`` is excluded even at the same clock time."""
+    resident = create_user("resident@efinges.test")
+    tree = create_property_tree()
+    assign_unit(resident, tree.apartment, OwnershipType.OWNER)
+    headers = auth_token(resident)
+    today = _submit(api_client, headers, unit_id=tree.apartment.id, title="Today").json()
+    tomorrow = _submit(api_client, headers, unit_id=tree.apartment.id, title="Tomorrow").json()
+
+    # Move the second row one day forward so the two differ only by day.
+    db_session.expire_all()
+    row = db_session.get(Incidence, tomorrow["id"])
+    assert row is not None
+    row.created_at = row.created_at + timedelta(days=1)
+    db_session.commit()
+    day = db_session.get(Incidence, today["id"]).created_at.date().isoformat()
+
+    response = api_client.get(f"/incidences?created_to={day}", headers=headers)
+
+    assert [row["id"] for row in response.json()] == [today["id"]]
+
+
+def test_the_new_filters_combine_with_the_resident_scope(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    auth_token: Callable[[User], dict[str, str]],
+) -> None:
+    """A resident's own scope still applies when the new filters are used."""
+    mine = create_user("mine@efinges.test")
+    neighbour = create_user("neighbour@efinges.test")
+    tree = create_property_tree()
+    assign_unit(mine, tree.apartment, OwnershipType.OWNER)
+    assign_unit(neighbour, tree.garage, OwnershipType.OWNER)
+    _submit(
+        api_client,
+        auth_token(neighbour),
+        unit_id=tree.garage.id,
+        title="Leaking tap",
+    )
+    expected = _submit(
+        api_client, auth_token(mine), unit_id=tree.apartment.id, title="Leaking tap"
+    ).json()
+
+    response = api_client.get("/incidences?q=leaking", headers=auth_token(mine))
+
+    assert [row["id"] for row in response.json()] == [expected["id"]]

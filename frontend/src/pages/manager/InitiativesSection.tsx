@@ -35,6 +35,16 @@ import {
   type InitiativeDraft,
   type ScopeSelection,
 } from "./initiativeScope";
+import {
+  applyManagerInitiativeFilters,
+  emptyManagerInitiativeFilters,
+  INITIATIVE_STATES,
+  initiativeStateLabel,
+  isManagerInitiativeFilterActive,
+  type InitiativeState,
+  type ManagerInitiativeFilters,
+  type ScopeFilterKind,
+} from "./managerInitiativeFilter";
 import { formatDate, unitTypeLabel } from "../format";
 import {
   AsyncSection,
@@ -44,6 +54,10 @@ import {
 } from "../components";
 import { TagChecklist } from "./TagChecklist";
 import { toggleId } from "./tagSelection";
+
+/** Shared styling for the filter inputs. */
+const FIELD_CLASS =
+  "rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100";
 
 /** Today as an ISO `YYYY-MM-DD` string. */
 function todayIso(): string {
@@ -400,8 +414,61 @@ export function NewInitiativeSection({
 
 export function InitiativesSection() {
   const { language, t } = useI18n();
-  const loadInitiatives = useCallback(() => governanceApi.listInitiatives(), []);
-  const initiatives = useAsync<Initiative[]>(loadInitiatives);
+  const [filters, setFilters] = useState<ManagerInitiativeFilters>(
+    emptyManagerInitiativeFilters,
+  );
+
+  const loadInitiatives = useCallback(
+    () =>
+      governanceApi.listInitiatives({
+        isOpen:
+          filters.state === "all" ? undefined : filters.state === "open",
+        query: filters.query.trim() || undefined,
+      }),
+    [filters.state, filters.query],
+  );
+  const initiatives = useAsync<Initiative[]>(loadInitiatives, [
+    filters.state,
+    filters.query,
+  ]);
+
+  const loadCommunities = useCallback(() => propertyApi.listCommunities(), []);
+  const communities = useAsync<Community[]>(loadCommunities);
+  const loadBuildings = useCallback(() => propertyApi.listBuildings(), []);
+  const buildings = useAsync<Building[]>(loadBuildings);
+  const loadTags = useCallback(() => propertyApi.listTags(), []);
+  const tags = useAsync<Tag[]>(loadTags);
+
+  const rows = useMemo(() => initiatives.data ?? [], [initiatives.data]);
+  const visible = useMemo(
+    () => applyManagerInitiativeFilters(rows, filters),
+    [rows, filters],
+  );
+  const active = isManagerInitiativeFilterActive(filters);
+
+  function patch(update: Partial<ManagerInitiativeFilters>) {
+    setFilters((current) => ({ ...current, ...update }));
+  }
+
+  /** The scope selector's value, encoded as `kind:value` so one control drives both. */
+  const scopeValue =
+    filters.scope === null
+      ? ""
+      : `${filters.scope.kind}:${String(filters.scope.value)}`;
+
+  function setScope(encoded: string) {
+    if (encoded === "") {
+      patch({ scope: null });
+      return;
+    }
+    const [kind, raw] = encoded.split(":");
+    patch({
+      scope: {
+        kind: kind as ScopeFilterKind,
+        value: kind === "unit_type" ? (raw as UnitType) : Number(raw),
+      },
+    });
+  }
 
   return (
     <SectionCard
@@ -416,12 +483,102 @@ export function InitiativesSection() {
         </Link>
       }
     >
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by state")}
+          <select
+            aria-label={t("Filter by state")}
+            value={filters.state}
+            onChange={(event) =>
+              patch({ state: event.target.value as InitiativeState })
+            }
+            className={FIELD_CLASS}
+          >
+            {INITIATIVE_STATES.map((state) => (
+              <option key={state} value={state}>
+                {t(initiativeStateLabel(state))}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Search by title or description")}
+          <input
+            type="search"
+            aria-label={t("Search by title or description")}
+            value={filters.query}
+            onChange={(event) => patch({ query: event.target.value })}
+            className={FIELD_CLASS}
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter by eligible scope")}
+          <select
+            aria-label={t("Filter by eligible scope")}
+            value={scopeValue}
+            onChange={(event) => setScope(event.target.value)}
+            className={FIELD_CLASS}
+          >
+            <option value="">{t("Any eligible scope")}</option>
+            <optgroup label={t("Communities")}>
+              {(communities.data ?? []).map((community) => (
+                <option key={`community:${community.id}`} value={`community:${community.id}`}>
+                  {community.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={t("Buildings")}>
+              {(buildings.data ?? []).map((building) => (
+                <option key={`building:${building.id}`} value={`building:${building.id}`}>
+                  {building.name}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={t("Property types")}>
+              {UNIT_TYPES.map((type) => (
+                <option key={`unit_type:${type}`} value={`unit_type:${type}`}>
+                  {t(unitTypeLabel(type))}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label={t("Tags")}>
+              {(tags.data ?? []).map((tag) => (
+                <option key={`tag:${tag.id}`} value={`tag:${tag.id}`}>
+                  #{tag.name}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </label>
+      </div>
+
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p
+          className="text-sm text-slate-600 dark:text-slate-400"
+          data-testid="initiative-match-count"
+        >
+          {visible.length === 1
+            ? t("{{count}} initiative matches.", { count: visible.length })
+            : t("{{count}} initiatives match.", { count: visible.length })}
+        </p>
+        {active && (
+          <button
+            type="button"
+            onClick={() => setFilters(emptyManagerInitiativeFilters())}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {t("Clear filters")}
+          </button>
+        )}
+      </div>
+
       <AsyncSection
         state={initiatives}
         emptyMessage="No initiatives have been created yet."
-        render={(rows) => (
+        isEmpty={() => visible.length === 0}
+        render={() => (
           <ul className="flex flex-col gap-4" data-testid="initiative-list">
-            {rows.map((initiative) => (
+            {visible.map((initiative) => (
               <li
                 key={initiative.id}
                 className="rounded-md border border-slate-200 p-4 dark:border-slate-700"

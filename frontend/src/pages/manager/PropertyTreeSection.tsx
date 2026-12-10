@@ -384,8 +384,10 @@ function DisclosureToggle({
 export function PropertyTreeSection() {
   const { t } = useI18n();
   const [communityQuery, setCommunityQuery] = useState("");
+  const [buildingQuery, setBuildingQuery] = useState("");
   const [unitQuery, setUnitQuery] = useState("");
   const [unitTypeFilter, setUnitTypeFilter] = useState<UnitType | "">("");
+  const [tagFilter, setTagFilter] = useState<number | null>(null);
   const [expandedCommunities, setExpandedCommunities] = useState<Set<number>>(
     () => new Set(),
   );
@@ -396,8 +398,13 @@ export function PropertyTreeSection() {
   const communities = useAsync<Community[]>(loadCommunities);
   const loadBuildings = useCallback(() => propertyApi.listBuildings(), []);
   const buildings = useAsync<Building[]>(loadBuildings);
-  const loadUnits = useCallback(() => propertyApi.listUnits(), []);
-  const units = useAsync<Unit[]>(loadUnits);
+  // The tag filter is applied by the server, so the tree only loads the units
+  // that carry the selected tag.
+  const loadUnits = useCallback(
+    () => propertyApi.listUnits({ tagId: tagFilter ?? undefined }),
+    [tagFilter],
+  );
+  const units = useAsync<Unit[]>(loadUnits, [tagFilter]);
   const loadTags = useCallback(() => propertyApi.listTags(), []);
   const tags = useAsync<Tag[]>(loadTags);
 
@@ -430,10 +437,31 @@ export function PropertyTreeSection() {
     return grouped;
   }, [units.data]);
 
+  const filtersActive =
+    communityQuery.trim() !== "" ||
+    buildingQuery.trim() !== "" ||
+    unitQuery.trim() !== "" ||
+    unitTypeFilter !== "" ||
+    tagFilter !== null;
+
+  const clearFilters = () => {
+    setCommunityQuery("");
+    setBuildingQuery("");
+    setUnitQuery("");
+    setUnitTypeFilter("");
+    setTagFilter(null);
+  };
+
   const filteredCommunities = useMemo(() => {
     const normalizedCommunityQuery = communityQuery.trim().toLowerCase();
+    const normalizedBuildingQuery = buildingQuery.trim().toLowerCase();
     const normalizedUnitQuery = unitQuery.trim().toLowerCase();
-    const filteringUnits = normalizedUnitQuery !== "" || unitTypeFilter !== "";
+    // A tag filter is applied by the server, so a building with no units left
+    // is a building with no tagged unit: it must be hidden like any other
+    // unit-level filter.
+    const filteringUnits =
+      normalizedUnitQuery !== "" || unitTypeFilter !== "" || tagFilter !== null;
+    const filteringBuildings = normalizedBuildingQuery !== "";
 
     return (communities.data ?? []).flatMap((community) => {
       if (
@@ -445,6 +473,9 @@ export function PropertyTreeSection() {
       const communityBuildings = (
         buildingsByCommunity.get(community.id) ?? []
       ).flatMap((building) => {
+        if (!building.name.toLowerCase().includes(normalizedBuildingQuery)) {
+          return [];
+        }
         const matchingUnits = (unitsByBuilding.get(building.id) ?? []).filter(
           (unit) =>
             unit.identifier
@@ -458,15 +489,20 @@ export function PropertyTreeSection() {
         return [{ building, units: matchingUnits }];
       });
 
-      if (filteringUnits && communityBuildings.length === 0) {
+      if (
+        (filteringUnits || filteringBuildings) &&
+        communityBuildings.length === 0
+      ) {
         return [];
       }
       return [{ community, buildings: communityBuildings }];
     });
   }, [
     buildingsByCommunity,
+    buildingQuery,
     communities.data,
     communityQuery,
+    tagFilter,
     unitQuery,
     unitTypeFilter,
     unitsByBuilding,
@@ -513,7 +549,7 @@ export function PropertyTreeSection() {
         )}
       </div>
 
-      <div className="mb-5 grid gap-3 border-b border-slate-200 pb-5 sm:grid-cols-3 dark:border-slate-700">
+      <div className="mb-5 grid gap-3 border-b border-slate-200 pb-5 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-700">
         <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
           {t("Filter communities by name")}
           <input
@@ -521,6 +557,16 @@ export function PropertyTreeSection() {
             aria-label={t("Filter communities by name")}
             value={communityQuery}
             onChange={(event) => setCommunityQuery(event.target.value)}
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+          />
+        </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter buildings by name")}
+          <input
+            type="search"
+            aria-label={t("Filter buildings by name")}
+            value={buildingQuery}
+            onChange={(event) => setBuildingQuery(event.target.value)}
             className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
           />
         </label>
@@ -554,7 +600,39 @@ export function PropertyTreeSection() {
             ))}
           </select>
         </label>
+        <label className="flex flex-col gap-1 text-sm font-medium text-slate-700 dark:text-slate-300">
+          {t("Filter units by tag")}
+          <select
+            aria-label={t("Filter units by tag")}
+            value={tagFilter ?? ""}
+            onChange={(event) =>
+              setTagFilter(
+                event.target.value === "" ? null : Number(event.target.value),
+              )
+            }
+            className="rounded-md border border-slate-300 bg-white px-3 py-2 text-slate-900 outline-none focus:border-slate-500 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100"
+          >
+            <option value="">{t("All tags")}</option>
+            {tagsById.map((tag) => (
+              <option key={tag.id} value={tag.id}>
+                #{tag.name}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
+
+      {filtersActive && (
+        <div className="mb-4 flex justify-end">
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="rounded-md border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            {t("Clear filters")}
+          </button>
+        </div>
+      )}
 
       <AsyncSection
         state={communities}
