@@ -359,6 +359,113 @@ def test_manager_can_filter_assignments_by_unit(
     assert body[0]["unit"]["identifier"] == "S-01"
 
 
+# --- Text and ownership filters (backlog task 30) ---------------------------
+
+
+def test_the_text_filter_matches_the_resident_email(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    login: Callable[[str], str],
+) -> None:
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    ana = create_user("ana@efinges.test")
+    bob = create_user("bob@efinges.test")
+    tree = create_property_tree()
+    assign_unit(ana, tree.apartment)
+    assign_unit(bob, tree.garage)
+
+    response = api_client.get("/assignments?q=ANA@", headers=auth_header(login(manager.email)))
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [row["user"]["email"] for row in body] == ["ana@efinges.test"]
+
+
+def test_the_text_filter_matches_the_unit_identifier(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    login: Callable[[str], str],
+) -> None:
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    resident = create_user("resident@efinges.test")
+    tree = create_property_tree()
+    assign_unit(resident, tree.apartment)
+    assign_unit(resident, tree.garage)
+
+    response = api_client.get("/assignments?q=g-0", headers=auth_header(login(manager.email)))
+
+    assert [row["unit"]["identifier"] for row in response.json()] == ["G-01"]
+
+
+def test_the_text_filter_treats_wildcards_literally(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    login: Callable[[str], str],
+) -> None:
+    """A typed ``%`` must match a literal percent sign, not every assignment."""
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    percent = create_user("100%@efinges.test")
+    other = create_user("other@efinges.test")
+    tree = create_property_tree()
+    assign_unit(percent, tree.apartment)
+    assign_unit(other, tree.garage)
+
+    response = api_client.get("/assignments?q=%25", headers=auth_header(login(manager.email)))
+
+    assert [row["user"]["email"] for row in response.json()] == ["100%@efinges.test"]
+
+
+def test_the_ownership_filter_selects_owners_or_tenants(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    login: Callable[[str], str],
+) -> None:
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    resident = create_user("resident@efinges.test")
+    tree = create_property_tree()
+    assign_unit(resident, tree.apartment, OwnershipType.OWNER)
+    assign_unit(resident, tree.garage, OwnershipType.TENANT)
+
+    owners = api_client.get(
+        "/assignments?ownership_type=owner", headers=auth_header(login(manager.email))
+    )
+    tenants = api_client.get(
+        "/assignments?ownership_type=tenant", headers=auth_header(login(manager.email))
+    )
+
+    assert [row["unit"]["identifier"] for row in owners.json()] == ["A-101"]
+    assert [row["unit"]["identifier"] for row in tenants.json()] == ["G-01"]
+
+
+def test_the_new_filters_combine(
+    api_client: TestClient,
+    create_user: Callable[..., User],
+    create_property_tree: Callable[..., PropertyTree],
+    assign_unit: Callable[..., UnitAssignment],
+    login: Callable[[str], str],
+) -> None:
+    manager = create_user("manager@efinges.test", role=UserRole.MANAGER)
+    resident = create_user("resident@efinges.test")
+    tree = create_property_tree()
+    assign_unit(resident, tree.apartment, OwnershipType.OWNER)
+    assign_unit(resident, tree.garage, OwnershipType.TENANT)
+
+    response = api_client.get(
+        "/assignments?q=resident&ownership_type=tenant",
+        headers=auth_header(login(manager.email)),
+    )
+
+    assert [row["unit"]["identifier"] for row in response.json()] == ["G-01"]
+
+
 # --- Removal ----------------------------------------------------------------
 
 

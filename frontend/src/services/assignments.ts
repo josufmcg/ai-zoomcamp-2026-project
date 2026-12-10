@@ -18,6 +18,10 @@ import type { OwnershipType } from "../types/property";
 export interface ListAssignmentsParams {
   userId?: number;
   unitId?: number;
+  /** Case-insensitive substring of the resident email or the unit identifier. */
+  query?: string;
+  /** Restrict to owned or rented units. */
+  ownershipType?: OwnershipType;
 }
 
 /** Request body for {@link createAssignment}. */
@@ -32,12 +36,17 @@ export function listResidents(isActive?: boolean): Promise<User[]> {
   return api.get<User[]>("/residents", { query: { is_active: isActive } });
 }
 
-/** List assignments, optionally filtered by resident or unit. */
+/** List assignments, optionally filtered by resident, unit, text, or ownership. */
 export function listAssignments(
   params: ListAssignmentsParams = {},
 ): Promise<Assignment[]> {
   return api.get<Assignment[]>("/assignments", {
-    query: { user_id: params.userId, unit_id: params.unitId },
+    query: {
+      user_id: params.userId,
+      unit_id: params.unitId,
+      q: params.query,
+      ownership_type: params.ownershipType,
+    },
   });
 }
 

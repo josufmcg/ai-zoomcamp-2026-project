@@ -308,5 +308,10 @@
   "Closing soonest": "Closing soonest",
   "Closing latest": "Closing latest",
   "{{count}} initiative matches.": "{{count}} initiative matches.",
-  "{{count}} initiatives match.": "{{count}} initiatives match."
+  "{{count}} initiatives match.": "{{count}} initiatives match.",
+  "Search by resident or property": "Search by resident or property",
+  "Filter by community": "Filter by community",
+  "All communities": "All communities",
+  "{{count}} assignment matches.": "{{count}} assignment matches.",
+  "{{count}} assignments match.": "{{count}} assignments match."
 }

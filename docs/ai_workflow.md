@@ -794,3 +794,33 @@ the full frontend suite passed (272 tests across 29 files), the full backend uni
 suite passed (387 tests), Ruff check and format check passed, ESLint passed,
 TypeScript checking passed, the production Vite build passed, and `openapi-check`
 confirmed `openapi.yaml` still matches the backend schema.
+
+## Manager assignment list filters (backlog task 30)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 30, the manager assignments screen and
+its tests, the assignments router and its tests, the frontend assignment
+service, and the English and Spanish translation dictionaries.
+
+**Review.** Task 30 adds a filter row to the manager assignments list: a text
+search over the resident email and the unit identifier, an ownership selector,
+and a community selector. The text and ownership filters travel to
+`GET /assignments` as new `q` and `ownership_type` query parameters; the
+community selector is applied in memory, because an assignment embeds its unit
+(which carries a `building_id` but no community) and the endpoint has no
+community parameter. The screen already loads the building list, so the
+building-to-community map is derived from it. The text search escapes `%` and
+`_` so a typed wildcard matches itself. `openapi.yaml` was re-exported with
+`make openapi` and the frontend client updated to match.
+
+During review, the test fixture grew a second assignment so the community filter
+had something to exclude; that made the existing "Remove" button query ambiguous,
+so it was scoped to the row under test.
+
+**Verification.** The focused tests passed (15 tests across 2 files), the full
+frontend suite passed (283 tests across 30 files), the full backend unit suite
+passed (392 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.

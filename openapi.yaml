@@ -1121,7 +1121,14 @@ openapi: 3.1.0
 paths:
   /assignments:
     get:
-      description: List assignments, optionally filtered by resident or unit.
+      description: 'List assignments, optionally filtered.
+
+
+        ``q`` matches the resident''s email or the unit''s identifier
+
+        case-insensitively, and ``ownership_type`` restricts to owned or rented
+
+        units. Every filter combines with AND.'
       operationId: list_assignments_assignments_get
       parameters:
       - in: query
@@ -1140,6 +1147,22 @@ paths:
           - type: integer
           - type: 'null'
           title: Unit Id
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - in: query
+        name: ownership_type
+        required: false
+        schema:
+          anyOf:
+          - $ref: '#/components/schemas/OwnershipType'
+          - type: 'null'
+          title: Ownership Type
       responses:
         '200':
           content:
