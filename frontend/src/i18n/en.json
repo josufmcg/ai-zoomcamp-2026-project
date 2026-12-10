@@ -298,5 +298,13 @@
   "Newest first": "Newest first",
   "Oldest first": "Oldest first",
   "{{count}} incidence matches.": "{{count}} incidence matches.",
-  "{{count}} incidences match.": "{{count}} incidences match."
+  "{{count}} incidences match.": "{{count}} incidences match.",
+  "Closing window": "Closing window",
+  "Any closing date": "Any closing date",
+  "Closing within a week": "Closing within a week",
+  "Closing within a month": "Closing within a month",
+  "Closing soonest": "Closing soonest",
+  "Closing latest": "Closing latest",
+  "{{count}} initiative matches.": "{{count}} initiative matches.",
+  "{{count}} initiatives match.": "{{count}} initiatives match."
 }

@@ -734,3 +734,33 @@ frontend suite passed (250 tests across 28 files), the full backend unit suite
 passed (383 tests), Ruff check and format check passed, ESLint passed, TypeScript
 checking passed, the production Vite build passed, and `openapi-check` confirmed
 `openapi.yaml` matches the backend schema.
+
+## Resident initiative list filters (backlog task 28)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 28, the resident open-initiatives screen
+and its ballot tests, the governance router and its tests, the frontend
+governance service, and the English and Spanish translation dictionaries.
+
+**Review.** Task 28 adds a filter row to the resident "Open initiatives" list: a
+text search over the title and description, a closing window (any, within a
+week, within a month), and a sort order (closing soonest or latest). The text
+search travels to `GET /initiatives` as a new `q` query parameter; the closing
+window and the sort are applied in memory, because the resident screen only ever
+holds the currently open initiatives. The text search escapes `%` and `_` so a
+typed wildcard matches itself. `openapi.yaml` was re-exported with `make openapi`
+and the frontend client updated to match.
+
+During review, the first closing-window test used fixed calendar dates, which
+would have started failing as the real clock moved past them; the fixtures now
+derive their close dates from today. The shared `_create_initiative` test helper
+also gained a `description` parameter, because its fixed description made every
+initiative match a description search.
+
+**Verification.** The focused tests passed (23 tests across 2 files), the full
+frontend suite passed (269 tests across 29 files), the full backend unit suite
+passed (387 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.

@@ -298,5 +298,13 @@
   "Newest first": "Más recientes primero",
   "Oldest first": "Más antiguas primero",
   "{{count}} incidence matches.": "{{count}} incidencia coincide.",
-  "{{count}} incidences match.": "{{count}} incidencias coinciden."
+  "{{count}} incidences match.": "{{count}} incidencias coinciden.",
+  "Closing window": "Ventana de cierre",
+  "Any closing date": "Cualquier fecha de cierre",
+  "Closing within a week": "Cierra en una semana",
+  "Closing within a month": "Cierra en un mes",
+  "Closing soonest": "Cierre más próximo",
+  "Closing latest": "Cierre más lejano",
+  "{{count}} initiative matches.": "{{count}} iniciativa coincide.",
+  "{{count}} initiatives match.": "{{count}} iniciativas coinciden."
 }

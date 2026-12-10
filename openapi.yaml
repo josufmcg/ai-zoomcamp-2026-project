@@ -2164,7 +2164,9 @@ paths:
 
         Any signed-in user may list initiatives; ``?is_open=true`` is what the
 
-        resident screens use to show only the votes that are currently running.'
+        resident screens use to show only the votes that are currently running.
+
+        ``q`` matches the title or the description case-insensitively.'
       operationId: list_initiatives_initiatives_get
       parameters:
       - in: query
@@ -2175,6 +2177,14 @@ paths:
           - type: boolean
           - type: 'null'
           title: Is Open
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
       responses:
         '200':
           content:
