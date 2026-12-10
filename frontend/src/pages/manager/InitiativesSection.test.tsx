@@ -9,8 +9,16 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-import { jsonResponse, makeSession, renderWithProviders } from "../../test/helpers";
-import { InitiativesSection } from "./InitiativesSection";
+import {
+  jsonResponse,
+  makeSession,
+  renderApp,
+  renderWithProviders,
+} from "../../test/helpers";
+import {
+  InitiativesSection,
+  NewInitiativeSection,
+} from "./InitiativesSection";
 
 const COMMUNITIES = [{ id: 1, name: "Riverside" }];
 const BUILDINGS = [{ id: 5, community_id: 1, name: "Block A", tags: [] }];
@@ -55,7 +63,7 @@ describe("InitiativesSection", () => {
     const user = userEvent.setup();
     mockApi();
     renderWithProviders(
-      <InitiativesSection />,
+      <NewInitiativeSection onCreated={vi.fn()} />,
       makeSession("manager"),
       "/manager",
     );
@@ -77,7 +85,7 @@ describe("InitiativesSection", () => {
   it("states that an empty scope means every property", async () => {
     mockApi();
     renderWithProviders(
-      <InitiativesSection />,
+      <NewInitiativeSection onCreated={vi.fn()} />,
       makeSession("manager"),
       "/manager",
     );
@@ -93,11 +101,7 @@ describe("InitiativesSection", () => {
   it("submits the selected scope filters with the initiative", async () => {
     const user = userEvent.setup();
     const { created } = mockApi();
-    renderWithProviders(
-      <InitiativesSection />,
-      makeSession("manager"),
-      "/manager",
-    );
+    renderApp(makeSession("manager"), "/manager/initiatives/new");
 
     // Wait for the filter sources to load before interacting with them.
     await waitFor(() => expect(screen.getByLabelText("Garage")).toBeInTheDocument());
@@ -123,5 +127,22 @@ describe("InitiativesSection", () => {
         tag_ids: [],
       },
     });
+    expect(
+      await screen.findByRole("link", { name: "New initiative" }),
+    ).toHaveAttribute("href", "/manager/initiatives/new");
+  });
+
+  it("keeps the initiative form off the list and links to its creation view", async () => {
+    mockApi();
+    renderWithProviders(
+      <InitiativesSection />,
+      makeSession("manager"),
+      "/manager/initiatives",
+    );
+
+    expect(screen.queryByLabelText("Initiative title")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "New initiative" }),
+    ).toHaveAttribute("href", "/manager/initiatives/new");
   });
 });

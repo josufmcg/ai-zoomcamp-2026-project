@@ -6,7 +6,10 @@ import {
   AssignmentsSection,
   NewAssignmentSection,
 } from "./manager/AssignmentsSection";
-import { InitiativesSection } from "./manager/InitiativesSection";
+import {
+  InitiativesSection,
+  NewInitiativeSection,
+} from "./manager/InitiativesSection";
 import {
   ManagerBillsSection,
   NewBillSection,
@@ -154,6 +157,21 @@ export function ManagerInitiativesPage() {
       description="Create community initiatives and review their ballots."
     >
       <InitiativesSection />
+    </SectionPage>
+  );
+}
+
+export function ManagerInitiativeCreatePage() {
+  const navigate = useNavigate();
+  return (
+    <SectionPage
+      title="New initiative"
+      icon="initiatives"
+      description="Create community initiatives and review their ballots."
+    >
+      <NewInitiativeSection
+        onCreated={() => navigate("/manager/initiatives", { replace: true })}
+      />
     </SectionPage>
   );
 }

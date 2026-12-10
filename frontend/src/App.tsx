@@ -34,6 +34,7 @@ import {
   ManagerBillCreatePage,
   ManagerBillsPage,
   ManagerIncidencesPage,
+  ManagerInitiativeCreatePage,
   ManagerInitiativesPage,
   ResidentBillsPage,
   ResidentIncidencesPage,
@@ -183,6 +184,14 @@ export default function App() {
           element={
             <RequireAuth roles={["manager"]}>
               <ManagerInitiativesPage />
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/manager/initiatives/new"
+          element={
+            <RequireAuth roles={["manager"]}>
+              <ManagerInitiativeCreatePage />
             </RequireAuth>
           }
         />

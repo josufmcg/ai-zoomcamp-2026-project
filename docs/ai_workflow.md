@@ -590,3 +590,23 @@ changed.
 **Verification.** The full frontend suite passed (189 tests across 24 files),
 the full ESLint run passed, TypeScript checking passed, and the production Vite
 build passed using the installed frontend binaries directly.
+
+## Manager initiative creation view
+
+**Prompt.** "Great, start this task panel by panel and tell me after every
+step to check it. I'll validate and commit every step after testing them."
+
+**Context.** `AGENTS.md`, `docs/backlog.md`, the committed assignment and bill
+creation-view changes, the frontend route table and tests, manager initiative
+screen and tests, and English/Spanish translations.
+
+**Review.** The initiative creation form was moved off the manager initiative
+list to a manager-only `/manager/initiatives/new` view. The list links to that
+view, the form has a cancel link, and successful creation returns to the list.
+Validation and scope selection behavior are preserved. Tests cover list
+compactness, create-and-return, and role guarding. No API or backend behavior
+changed.
+
+**Verification.** The full frontend suite passed (192 tests across 24 files),
+the full ESLint run passed, TypeScript checking passed, and the production Vite
+build passed using the installed frontend binaries directly.

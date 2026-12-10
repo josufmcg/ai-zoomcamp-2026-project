@@ -111,6 +111,24 @@ describe("route guarding", () => {
     expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
   });
 
+  it("opens the manager initiative creation view with a return link", () => {
+    renderAs("manager", "/manager/initiatives/new");
+
+    expect(
+      screen.getByRole("heading", { name: "New initiative", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Cancel" })).toHaveAttribute(
+      "href",
+      "/manager/initiatives",
+    );
+  });
+
+  it("blocks non-managers from the initiative creation view", () => {
+    renderAs("resident", "/manager/initiatives/new");
+
+    expect(screen.getByRole("heading", { name: "Not allowed" })).toBeInTheDocument();
+  });
+
   it("opens resident and administrator subsections directly", () => {
     const resident = renderAs("resident", "/resident/bills");
     expect(
