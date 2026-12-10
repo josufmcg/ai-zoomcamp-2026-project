@@ -17,6 +17,12 @@ export interface ListBillsParams {
   unitId?: number;
   /** Restrict to a display status, including the computed `overdue`. */
   status?: BillDisplayStatus;
+  /** Case-insensitive substring of the bill description. */
+  query?: string;
+  /** Inclusive lower bound on the due date (`YYYY-MM-DD`). */
+  dueFrom?: string;
+  /** Inclusive upper bound on the due date (`YYYY-MM-DD`). */
+  dueTo?: string;
 }
 
 /** Request body for {@link createBill}. */
@@ -31,7 +37,13 @@ export interface BillCreate {
 /** List the bills visible to the caller, optionally filtered. */
 export function listBills(params: ListBillsParams = {}): Promise<Bill[]> {
   return api.get<Bill[]>("/bills", {
-    query: { unit_id: params.unitId, status: params.status },
+    query: {
+      unit_id: params.unitId,
+      status: params.status,
+      q: params.query,
+      due_from: params.dueFrom,
+      due_to: params.dueTo,
+    },
   });
 }
 

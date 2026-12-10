@@ -6,9 +6,13 @@ import type { Bill } from "../../types/billing";
 import {
   BILL_FILTERS,
   billFilterLabel,
+  billSortLabel,
   countBillsByFilter,
+  emptyBillFilters,
   filterBills,
   isBillFilter,
+  isBillFilterActive,
+  sortBills,
 } from "./billFilter";
 
 /** Build a minimal bill with the fields the filter reads. */
@@ -102,5 +106,82 @@ describe("bill filter metadata", () => {
     expect(isBillFilter("overdue")).toBe(true);
     expect(isBillFilter("cancelled")).toBe(false);
     expect(isBillFilter(7)).toBe(false);
+  });
+});
+
+describe("sortBills", () => {
+  it("puts the soonest due date first", () => {
+    const bills = [
+      makeBill(1, "pending", { due_date: "2026-03-01" }),
+      makeBill(2, "pending", { due_date: "2026-01-15" }),
+      makeBill(3, "pending", { due_date: "2026-02-01" }),
+    ];
+
+    expect(sortBills(bills, "due_date").map((bill) => bill.id)).toEqual([
+      2, 3, 1,
+    ]);
+  });
+
+  it("breaks a due-date tie by id so the order is stable", () => {
+    const bills = [
+      makeBill(3, "pending", { due_date: "2026-01-01" }),
+      makeBill(1, "pending", { due_date: "2026-01-01" }),
+      makeBill(2, "pending", { due_date: "2026-01-01" }),
+    ];
+
+    expect(sortBills(bills, "due_date").map((bill) => bill.id)).toEqual([
+      1, 2, 3,
+    ]);
+  });
+
+  it("puts the highest amount first", () => {
+    const bills = [
+      makeBill(1, "pending", { amount: "10.00" }),
+      makeBill(2, "pending", { amount: "120.50" }),
+      makeBill(3, "pending", { amount: "99.99" }),
+    ];
+
+    expect(sortBills(bills, "amount").map((bill) => bill.id)).toEqual([
+      2, 3, 1,
+    ]);
+  });
+
+  it("does not mutate the source list", () => {
+    const bills = [
+      makeBill(1, "pending", { due_date: "2026-03-01" }),
+      makeBill(2, "pending", { due_date: "2026-01-15" }),
+    ];
+    const original = bills.map((bill) => bill.id);
+
+    sortBills(bills, "due_date");
+
+    expect(bills.map((bill) => bill.id)).toEqual(original);
+  });
+});
+
+describe("bill filter state", () => {
+  it("starts inactive with the default sort", () => {
+    expect(isBillFilterActive(emptyBillFilters())).toBe(false);
+  });
+
+  it("is inactive for a whitespace-only search", () => {
+    expect(
+      isBillFilterActive({ ...emptyBillFilters(), query: "   " }),
+    ).toBe(false);
+  });
+
+  it("is active as soon as one filter or a non-default sort is set", () => {
+    expect(isBillFilterActive({ ...emptyBillFilters(), unitId: 10 })).toBe(true);
+    expect(
+      isBillFilterActive({ ...emptyBillFilters(), dueFrom: "2026-01-01" }),
+    ).toBe(true);
+    expect(isBillFilterActive({ ...emptyBillFilters(), sort: "amount" })).toBe(
+      true,
+    );
+  });
+
+  it("labels each sort order", () => {
+    expect(billSortLabel("due_date")).toBe("Soonest due");
+    expect(billSortLabel("amount")).toBe("Highest amount");
   });
 });

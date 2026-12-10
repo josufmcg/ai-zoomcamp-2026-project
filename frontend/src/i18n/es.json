@@ -280,5 +280,15 @@
   "All tags": "Todas las etiquetas",
   "Clear filters": "Borrar filtros",
   "{{count}} property matches.": "{{count}} propiedad coincide.",
-  "{{count}} properties match.": "{{count}} propiedades coinciden."
+  "{{count}} properties match.": "{{count}} propiedades coinciden.",
+  "Search by description": "Buscar por descripción",
+  "Filter by property": "Filtrar por propiedad",
+  "All properties": "Todas las propiedades",
+  "Due from": "Vence desde",
+  "Due to": "Vence hasta",
+  "Sort by": "Ordenar por",
+  "Soonest due": "Vencimiento más próximo",
+  "Highest amount": "Importe más alto",
+  "{{count}} bill matches.": "{{count}} factura coincide.",
+  "{{count}} bills match.": "{{count}} facturas coinciden."
 }

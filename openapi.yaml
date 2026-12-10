@@ -1297,7 +1297,11 @@ paths:
 
         computed status, so ``status=overdue`` returns pending bills past their
 
-        due date without changing anything in the database.'
+        due date without changing anything in the database. ``q`` matches the
+
+        description case-insensitively, and ``due_from``/``due_to`` bound the due
+
+        date inclusively.'
       operationId: list_bills_bills_get
       parameters:
       - in: query
@@ -1316,6 +1320,32 @@ paths:
           - $ref: '#/components/schemas/BillDisplayStatus'
           - type: 'null'
           title: Status
+      - in: query
+        name: q
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Q
+      - in: query
+        name: due_from
+        required: false
+        schema:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Due From
+      - in: query
+        name: due_to
+        required: false
+        schema:
+          anyOf:
+          - format: date
+            type: string
+          - type: 'null'
+          title: Due To
       responses:
         '200':
           content:

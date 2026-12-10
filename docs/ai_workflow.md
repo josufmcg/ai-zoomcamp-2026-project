@@ -676,3 +676,30 @@ scoped to the unit rows and each row gained a `unit-{id}` test id.
 frontend suite passed (221 tests across 27 files), the full ESLint run passed,
 TypeScript checking passed, and the production Vite build passed using the
 installed frontend binaries directly.
+
+## Resident bill list filters (backlog task 26)
+
+**Prompt.** "continue" — the next task in the Phase F order agreed in the
+planning turn.
+
+**Context.** `AGENTS.md`, backlog task 26, the resident bill screen and its
+existing status-tab filter, the bill router and its tests, the frontend bill
+service, and the English and Spanish translation dictionaries.
+
+**Review.** Task 26 keeps the status tabs with their per-status counts and adds
+a description search, a property selector, a due-date range, and a sort order
+(soonest due or highest amount). The status tabs stay in memory so their counts
+always describe the rows on screen; the other filters travel to `GET /bills` as
+new `q`, `due_from`, and `due_to` query parameters, and the sort is applied in
+memory. The description search escapes `%` and `_` so a typed wildcard matches
+itself, and the due-date bounds are inclusive. `openapi.yaml` was re-exported
+with `make openapi` and the frontend client updated to match. During review, the
+first due-date test asserted a single row while the inclusive lower bound
+correctly matched two; the test was rewritten to place bills on, before, and
+after each bound so inclusivity is actually proven.
+
+**Verification.** The focused tests passed (32 tests across 2 files), the full
+frontend suite passed (234 tests across 27 files), the full backend unit suite
+passed (378 tests), Ruff check and format check passed, ESLint passed, TypeScript
+checking passed, the production Vite build passed, and `openapi-check` confirmed
+`openapi.yaml` matches the backend schema.

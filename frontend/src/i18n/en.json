@@ -280,5 +280,15 @@
   "All tags": "All tags",
   "Clear filters": "Clear filters",
   "{{count}} property matches.": "{{count}} property matches.",
-  "{{count}} properties match.": "{{count}} properties match."
+  "{{count}} properties match.": "{{count}} properties match.",
+  "Search by description": "Search by description",
+  "Filter by property": "Filter by property",
+  "All properties": "All properties",
+  "Due from": "Due from",
+  "Due to": "Due to",
+  "Sort by": "Sort by",
+  "Soonest due": "Soonest due",
+  "Highest amount": "Highest amount",
+  "{{count}} bill matches.": "{{count}} bill matches.",
+  "{{count}} bills match.": "{{count}} bills match."
 }
